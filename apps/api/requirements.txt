@@ -1,0 +1,37 @@
+# FastAPI + database + auth
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+asyncpg>=0.29
+pydantic>=2.8
+pydantic-settings>=2.4
+python-multipart>=0.0.9
+PyJWT>=2.9
+bcrypt>=4.2
+httpx>=0.27
+python-dotenv>=1.0
+
+# --- Universal Bilingual Extraction (PDF, DOCX, PPTX, XLSX, HTML, Images) ---
+PyMuPDF>=1.24              # digital PDF text + 300 DPI page rendering
+pymupdf4llm>=0.0.17        # layout- & table-aware PDF -> Markdown
+python-docx>=1.1           # .docx body, tables, headers/footers, embedded images
+python-pptx>=1.0           # .pptx slides, speaker notes, tables, images
+openpyxl>=3.1              # .xlsx spreadsheets -> Markdown tables
+beautifulsoup4>=4.12       # .html cleanup
+markdownify>=0.13          # html -> markdown
+Pillow>=10.4               # image preprocessing
+pillow-heif>=0.18          # iPhone .heic / .heif notice photos
+numpy>=1.26
+
+# --- Local OCR (optional fast tier before TokenHarbor Vision VLM) ---
+pytesseract>=0.3.10        # wrapper when Tesseract 5 binary is installed
+rapidocr-onnxruntime>=1.4  # pure pip ONNX OCR (no system binary needed)
+
+# --- Chunking ---
+tiktoken>=0.7
+
+# --- Embeddings & Reranking (ONNX Runtime, CPU-friendly, no torch) ---
+fastembed>=0.4
+
+# --- Testing ---
+pytest>=8.3
+pytest-asyncio>=0.24

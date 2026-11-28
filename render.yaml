@@ -1,0 +1,54 @@
+# Render Blueprint — 100% Free-Tier Ultra-Fast Deployment
+# Pair with Neon (Free Postgres + pgvector) and Vercel (Free Next.js 15).
+# See DEPLOY.md for step-by-step setup and 0-second cold-start keepalive.
+
+services:
+  - type: web
+    name: universe-rag-api
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install --no-cache-dir -r apps/api/requirements-prod.txt
+    startCommand: cd apps/api && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health/live
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_POOLED
+        value: "true"
+      - key: DB_MIN_POOL
+        value: "1"
+      - key: DB_MAX_POOL
+        value: "5"
+      - key: TOKENHARBOR_BASE_URL
+        value: https://tokenharbor.ai/v1
+      - key: TOKENHARBOR_API_KEY
+        sync: false
+      - key: DEFAULT_CHAT_MODEL
+        value: deepseek-v4.1-flash:free
+      - key: FAST_MODEL
+        value: deepseek-v4.1-flash:free
+      - key: VISION_MODEL
+        value: gpt-6-luna
+      - key: EMBEDDING_BACKEND
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: RERANK_ENABLED
+        value: "false"
+      - key: OCR_ENGINE
+        value: vision
+      - key: STORAGE_BACKEND
+        value: postgres
+      - key: CORS_ORIGINS
+        sync: false
+      - key: WORKER_ENABLED
+        value: "true"

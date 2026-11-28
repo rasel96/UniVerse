@@ -1,0 +1,526 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Register custom properties for smooth pointer-spotlight interpolation */
+@property --spot-inner {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --spot-outer {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* ============================================================================
+   UNVERSE — VAMPIRE NOIR + ROSE GOLD DESIGN SYSTEM
+   Default: Vampire Noir (Dark) · Optional Toggle: Warm Rose Ivory (Light)
+   ============================================================================ */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces (55% Vampire Black, 25% Dark Cherry & elevated layers) */
+  --background: #0d080d;
+  --panel: #1b1118;
+  --surface: #24131b;
+  --surface-solid: #24131b;
+  --surface-elevated: #2e1923;
+  --popover: #321b27;
+  --wash: #2e1923;
+
+  /* Typography */
+  --foreground: #fff1f3;
+  --muted: #b9a7ad;
+
+  /* Borders & Dividers */
+  --border: #47202d;
+  --border-strong: #632d3f;
+
+  /* Brand Crimson & Rose Gold Accents */
+  --accent: #b51232;
+  --accent-bright: #e3264d;
+  --accent-2: #e3264d;
+  --accent-hover: #e3264d;
+  --accent-soft: rgba(181, 18, 50, 0.16);
+  --accent-glow: rgba(181, 18, 50, 0.24);
+
+  --rose: #d6a0a9;
+  --rose-soft: rgba(214, 160, 169, 0.14);
+  --gold: #d6aa65;
+  --gold-soft: rgba(214, 170, 101, 0.14);
+  --ochre: #e3264d;
+  --ochre-soft: rgba(227, 38, 77, 0.15);
+
+  /* Subtle Ambient Lighting */
+  --ambient-top: rgba(181, 18, 50, 0.13);
+  --ambient-bottom: rgba(114, 18, 42, 0.12);
+  --spotlight-color: rgba(181, 18, 50, 0.11);
+
+  /* Native Browser UI Controls */
+  --scrollbar-track: #0d080d;
+  --scrollbar-thumb: #47202d;
+  --scrollbar-thumb-hover: #6e2f44;
+  accent-color: var(--accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+
+  /* Motion Timing */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring-snappy: linear(
+    0, 0.012 1%, 0.05 2.1%, 0.194 4.5%, 0.678 11.4%, 0.903 15.6%,
+    1.007 18.6%, 1.044 21.3%, 1.053 24.4%, 1.015 35.4%, 0.997 46.8%,
+    1.001 64.5%, 1
+  );
+  --ease-spring-gentle: linear(
+    0, 0.009 1.4%, 0.036 2.9%, 0.145 6.2%, 0.54 15.5%, 0.78 23.1%,
+    0.928 31.1%, 0.992 38.6%, 1.014 45.7%, 1.008 58.9%, 0.999 75.5%, 1
+  );
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Warm Rose Ivory — Optional Light Mode */
+  --background: #faf5f6;
+  --panel: #f4eaed;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-elevated: #f8eff2;
+  --popover: #f3e4e9;
+  --wash: #f2e4e8;
+
+  --foreground: #1e0e14;
+  --muted: #694e57;
+
+  --border: #e5cdd4;
+  --border-strong: #cda0ae;
+
+  --accent: #a10f2c;
+  --accent-bright: #c81b40;
+  --accent-2: #c81b40;
+  --accent-hover: #b51232;
+  --accent-soft: rgba(161, 15, 44, 0.1);
+  --accent-glow: rgba(181, 18, 50, 0.18);
+
+  --rose: #8b3b4f;
+  --rose-soft: rgba(139, 59, 79, 0.11);
+  --gold: #94661f;
+  --gold-soft: rgba(148, 102, 31, 0.12);
+  --ochre: #b51232;
+  --ochre-soft: rgba(181, 18, 50, 0.1);
+
+  --ambient-top: rgba(181, 18, 50, 0.06);
+  --ambient-bottom: rgba(214, 170, 101, 0.08);
+  --spotlight-color: rgba(181, 18, 50, 0.06);
+
+  --scrollbar-track: #faf5f6;
+  --scrollbar-thumb: #d4b2bc;
+  --scrollbar-thumb-hover: #b58293;
+  accent-color: var(--accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (animation-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring-gentle: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-panel: var(--panel);
+  --color-surface: var(--surface-solid);
+  --color-elevated: var(--surface-elevated);
+  --color-popover: var(--popover);
+  --color-wash: var(--wash);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-bright: var(--accent-bright);
+  --color-rose: var(--rose);
+  --color-gold: var(--gold);
+  --color-ochre: var(--ochre);
+  --font-sans: var(--font-inter), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  background: var(--background);
+  color: var(--foreground);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-inter), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.55;
+}
+
+* {
+  border-color: var(--border);
+}
+
+/* High-contrast keyboard focus ring (WCAG 2.4.7 / 1.4.11) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* Smooth restrained interaction timing (150–250ms) */
+:where(button:not(:disabled)) {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(:disabled)):active {
+    transform: scale(0.98);
+  }
+}
+
+.font-display {
+  font-family: var(--font-playfair), var(--font-bengali), Georgia, serif;
+}
+
+.font-bn {
+  font-family: var(--font-bengali), var(--font-inter), sans-serif;
+  line-height: 1.7;
+}
+
+/* Crimson / Rose Gold brand emphasis text */
+.text-gradient-brand {
+  color: var(--accent-bright);
+}
+
+/* Primary CTA button — Blood Red to Electric Crimson gradient */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #b51232 0%, #e3264d 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 241, 243, 0.14);
+  box-shadow: 0 4px 24px rgba(181, 18, 50, 0.24);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
+}
+
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 24%,
+    rgba(255, 241, 243, 0.18) 50%,
+    transparent 76%
+  );
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 28px rgba(181, 18, 50, 0.34);
+    filter: brightness(1.06);
+  }
+
+  .btn-primary:not(:disabled):hover::after {
+    animation: btn-sheen 0.7s var(--ease-out-expo) forwards;
+  }
+}
+
+@keyframes btn-sheen {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
+  }
+}
+
+/* Secondary & Ghost button utility classes */
+.btn-secondary {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.btn-secondary:not(:disabled):hover {
+  background: var(--popover);
+  border-color: var(--border-strong);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--rose);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.btn-ghost:not(:disabled):hover {
+  background: var(--accent-soft);
+  color: var(--foreground);
+}
+
+/* Solid Dark Cherry card surface — restrained depth, no heavy glassmorphism */
+.card-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 1px 0 rgba(255, 241, 243, 0.03) inset,
+    0 12px 32px -18px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="light"] .card-sheet {
+  box-shadow:
+    0 1px 2px rgba(30, 14, 20, 0.04),
+    0 10px 26px -18px rgba(30, 14, 20, 0.12);
+}
+
+.card-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.card-sheet-hover {
+  transition:
+    transform 0.22s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-sheet-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(181, 18, 50, 0.52);
+    box-shadow:
+      0 6px 24px -10px rgba(181, 18, 50, 0.22),
+      0 14px 32px -18px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* Pointer-following subtle crimson sheen overlay */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  --spot-inner: 0px;
+  --spot-outer: 0px;
+}
+
+.spotlight-card:hover {
+  --spot-inner: 72px;
+  --spot-outer: 220px;
+}
+
+.spotlight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    var(--spotlight-color) var(--spot-inner, 0px),
+    transparent var(--spot-outer, 0px)
+  );
+  transition: --spot-inner 0.2s ease-out, --spot-outer 0.24s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-layer {
+    transition: none !important;
+  }
+}
+
+/* Subtle architectural grid texture */
+.archival-grid {
+  background-image: radial-gradient(rgba(214, 160, 169, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+:root[data-theme="light"] .archival-grid {
+  background-image: radial-gradient(rgba(71, 32, 45, 0.07) 1px, transparent 1px);
+}
+
+/* Hero Vampire Noir ambient canvas (Spec §3 & §11) */
+.hero-noir-ambient {
+  background:
+    radial-gradient(ellipse at 82% 8%, var(--ambient-top), transparent 44%),
+    radial-gradient(circle at 12% 92%, var(--ambient-bottom), transparent 42%),
+    var(--background);
+}
+
+/* Login editorial dark cherry panel */
+.hero-noir-panel {
+  background:
+    radial-gradient(circle at 80% 14%, rgba(181, 18, 50, 0.22), transparent 46%),
+    radial-gradient(circle at 18% 84%, rgba(214, 170, 101, 0.1), transparent 44%),
+    linear-gradient(160deg, #0d080d 0%, #1b1118 52%, #24131b 100%);
+}
+
+/* User chat bubble — Spec §8 (#321B27 elevated cherry + burgundy border + soft white text) */
+.bubble-user {
+  background: var(--popover);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px -8px rgba(0, 0, 0, 0.4);
+}
+
+/* Rose gold ornamental divider */
+.rose-gold-rule {
+  background: linear-gradient(90deg, var(--gold) 0%, rgba(214, 170, 101, 0.15) 100%);
+}
+
+/* Drag-and-drop upload zone — Spec §10 (dashed burgundy -> Blood Red on hover) */
+.upload-dropzone {
+  border: 1.5px dashed var(--border);
+  background: var(--panel);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--surface-elevated);
+}
+
+/* Streaming indicator wave dots */
+@keyframes wave-dot {
+  0%, 80%, 100% {
+    transform: translateY(0) scale(0.85);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-4px) scale(1.15);
+    opacity: 1;
+  }
+}
+
+.thinking-dot {
+  animation: wave-dot 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking-dot {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Native Top-Layer <dialog> smooth entry/exit animations
+   --------------------------------------------------------------------------- */
+
+dialog.ui-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: var(--ease-out-expo);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.ui-dialog {
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+dialog.ui-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.ui-dialog::backdrop {
+  background-color: rgba(13, 8, 13, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.ui-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(10px) scale(0.975);
+    }
+  }
+
+  &::backdrop {
+    background-color: rgba(13, 8, 13, 0.72);
+    backdrop-filter: blur(4px);
+
+    @starting-style {
+      background-color: rgba(13, 8, 13, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.ui-dialog,
+  dialog.ui-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* Forced Colors Mode accessibility fallbacks (WCAG / modern-web-guidance) */
+@media (forced-colors: active) {
+  .btn-primary,
+  .btn-secondary,
+  .card-sheet,
+  .card-panel,
+  .bubble-user {
+    border: 1px solid ButtonBorder;
+  }
+}
+
+/* Legacy WebKit scrollbar fallback only when standard scrollbar-color is unsupported */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+}

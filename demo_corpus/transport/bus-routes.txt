@@ -1,0 +1,27 @@
+# University Bus Routes and Timings
+
+## বিশ্ববিদ্যালয় বাসের রুট ও সময়সূচি
+
+_Transport Office_
+
+
+Buses run on three routes on teaching days. Students must show a valid identity card when boarding. Seats are not reserved.
+
+| Route               | Morning departure | Campus arrival | Return departure |
+| ------------------- | ----------------- | -------------- | ---------------- |
+| A — Mirpur 10       | 7:00 AM           | 8:05 AM        | 4:30 PM          |
+| B — Uttara Sector 7 | 7:15 AM           | 8:10 AM        | 4:30 PM          |
+| C — Dhanmondi 27    | 7:30 AM           | 8:15 AM        | 4:30 PM          |
+
+The return bus leaves from the main gate fifteen minutes after the last class ends on Friday make-up days. There is no bus service on Friday or Saturday, or on public holidays.
+
+## Passes and fares
+
+A monthly pass costs BDT 1,200 and is sold at the Transport Office, Room 112, from the 25th to the 5th of each month. A single trip without a pass costs BDT 40. Lost passes are not replaced free of charge.
+
+## বাংলা নির্দেশনা
+
+বাসে ওঠার সময় বৈধ আইডি কার্ড দেখাতে হবে। মাসিক পাস ১,২০০ টাকা, পরিবহন অফিস (কক্ষ ১১২) থেকে ২৫ তারিখ থেকে ৫ তারিখ পর্যন্ত পাওয়া যাবে। শুক্র ও শনিবার বাস চলাচল বন্ধ থাকে।
+
+---
+End of document.

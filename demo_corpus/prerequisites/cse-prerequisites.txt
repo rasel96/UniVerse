@@ -1,0 +1,26 @@
+# CSE Course Prerequisites (Spring 2026)
+
+## সিএসই কোর্সের পূর্বশর্ত (স্প্রিং ২০২৬)
+
+_Department of CSE_
+
+
+A student may not register for a course unless every prerequisite has been passed with the minimum grade shown below. Registration is blocked automatically by the student portal.
+
+| Course  | Title                | Prerequisite | Minimum grade |
+| ------- | -------------------- | ------------ | ------------- |
+| CSE 301 | Machine Learning     | CSE 201      | B             |
+| CSE 305 | Database Systems     | CSE 201      | C             |
+| CSE 402 | Computer Networks    | CSE 305      | C             |
+| CSE 401 | Software Engineering | CSE 305      | C             |
+| CSE 495 | Thesis I             | CSE 401      | C             |
+| CSE 496 | Thesis II            | CSE 495      | C             |
+
+## Students from other departments
+
+EEE and BBA students may take CSE 101 and CSE 301 as electives with written permission from the course instructor and their own head of department. The permission slip must reach the CSE office before the end of the first week of classes.
+
+শর্ত পূরণ না থাকলে রেজিস্ট্রেশন বাতিল হবে এবং কোনো ফি ফেরত দেওয়া হবে না।
+
+---
+End of document.

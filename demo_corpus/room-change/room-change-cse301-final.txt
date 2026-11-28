@@ -1,0 +1,19 @@
+# Room Change Notice — CSE 301 Final Examination
+
+## কক্ষ পরিবর্তনের নোটিশ — সিএসই ৩০১ ফাইনাল পরীক্ষা
+
+_Controller of Examinations_
+
+
+Date: 7 May 2026. This notice supersedes the room listed in the Final Examination Schedule issued on 15 April 2026.
+
+The CSE 301 Machine Learning final examination on 12 May 2026 will now be held in Room 305, not Room 402. The date and time are unchanged: Tuesday, 12 May 2026, 10:00–13:00.
+
+## কারণ ও নির্দেশনা
+
+১২ মে ২০২৬ তারিখে সিএসই ৩০১ (মেশিন লার্নিং) ফাইনাল পরীক্ষা ৪০২ নম্বর কক্ষের পরিবর্তে ৩০৫ নম্বর কক্ষে অনুষ্ঠিত হবে। তারিখ ও সময় অপরিবর্তিত থাকবে।
+
+Students should check this notice board again on the morning of the examination. The Controller's office regrets the inconvenience caused by the renovation of Room 402.
+
+---
+End of document.

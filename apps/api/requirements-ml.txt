@@ -1,0 +1,23 @@
+# Optional heavy dependencies. The API, ingestion and retrieval all work
+# without them: fastembed is installed by requirements.txt.
+#
+#   pip install -r requirements.txt -r requirements-ml.txt
+#
+# First run downloads the Qwen3 embedder (~1.1 GB) and the int8 reranker
+# (~0.57 GB) into FASTEMBED_CACHE_DIR (default: models/fastembed).
+
+# --- Answer synthesis + orchestration ---------------------------------------
+litellm>=1.44              # provider adapter for the Groq/Gemini/OpenRouter chain
+langgraph>=0.2             # optional; app/rag/graph.py falls back to a sequence
+
+# --- OCR --------------------------------------------------------------------
+# Preferred: install the Tesseract 5 binary with `ben` + `eng` traineddata.
+# The code calls the binary directly, so no Python package is required.
+# Fallback with no system binary (large, pulls torch):
+easyocr>=1.7
+
+# --- Alternative embedding backend ------------------------------------------
+# Only needed if EMBEDDING_BACKEND=sentence-transformers (BAAI/bge-m3).
+# fastembed + Qwen3 is the default and needs none of this.
+# sentence-transformers>=3.0
+# torch>=2.3

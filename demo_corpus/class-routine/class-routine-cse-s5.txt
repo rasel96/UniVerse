@@ -1,0 +1,27 @@
+# Class Routine — CSE Batch 2023-24, Semester 5
+
+## ক্লাস রুটিন — সিএসই ব্যাচ ২০২৩-২৪, পঞ্চম সেমিস্টার
+
+_Department of CSE_
+
+
+Effective from 11 January 2026 until the end of the Spring 2026 semester. Laboratory sections are split into Group A and Group B; check the notice board for your group.
+
+| Day       | Time        | Course              | Room  | Instructor         |
+| --------- | ----------- | ------------------- | ----- | ------------------ |
+| Sunday    | 09:00–10:30 | CSE 301             | 402   | Dr. Farhana Rahman |
+| Sunday    | 11:00–12:30 | CSE 305             | 201   | Md. Tanvir Islam   |
+| Monday    | 09:00–12:00 | CSE 305 Lab (A)     | Lab 2 | Md. Tanvir Islam   |
+| Tuesday   | 09:00–10:30 | CSE 402             | 201   | Dr. Nazmul Huda    |
+| Tuesday   | 14:00–16:00 | CSE 301 Office Hour | 305   | Dr. Farhana Rahman |
+| Wednesday | 09:00–12:00 | CSE 305 Lab (B)     | Lab 2 | Md. Tanvir Islam   |
+| Thursday  | 10:00–11:30 | CSE 401             | 201   | Dr. Shirin Akter   |
+
+## নোটিশ
+
+ক্লাস রুটিনে কোনো পরিবর্তন হলে বিভাগীয় নোটিশ বোর্ডে এবং বিশ্ববিদ্যালয়ের ওয়েবসাইটে জানানো হবে।
+
+Friday and Saturday are non-teaching days. Any makeup class will be announced at least 48 hours in advance by the course instructor.
+
+---
+End of document.

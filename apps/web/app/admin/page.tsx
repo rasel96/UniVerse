@@ -244,11 +244,11 @@ export default function AdminPage() {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <Link
-                href="/"
+                href="/chat"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent)]"
               >
-                <BookOpen className="size-3.5" />
-                UniVerse
+                <BookOpen className="size-3.5" aria-hidden="true" />
+                UnVerse
               </Link>
               <span className="text-[var(--border-strong)]">/</span>
               <span className="rounded-full border border-[var(--ochre)]/30 bg-[var(--ochre-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ochre)]">

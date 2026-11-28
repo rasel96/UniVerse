@@ -579,48 +579,64 @@ function ChatContent() {
           >
             <History className="size-4" />
           </button>
-          <Link href="/" className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/chat"
+            aria-current="page"
+            onClick={(e) => {
+              e.preventDefault();
+              newChat();
+            }}
+            title="New inquiry (UnVerse Chat)"
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
+          >
             <span className="btn-primary grid size-7 place-items-center rounded-lg text-white">
-              <BookOpen className="size-3.5" />
+              <BookOpen className="size-3.5" aria-hidden="true" />
             </span>
             <span className="font-display text-base font-semibold tracking-tight text-[var(--foreground)]">
               UnVerse<span className="text-[var(--accent-bright)]">.</span>
             </span>
           </Link>
-          <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--panel)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--gold)] sm:inline-flex">
-            <Sparkles className="size-3" />
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--panel)] px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-[var(--gold)] sm:inline-flex">
+            <Sparkles className="size-3" aria-hidden="true" />
             {activeModelSpec?.short_label ?? selectedModel}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <nav
+          aria-label="Primary"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2"
+        >
           <CampusHeaderActions showDirectory showMessages />
           <ThemeToggle />
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+            title="Library & Upload"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
           >
-            <LayoutDashboard className="size-3.5 text-[var(--gold)]" />
-            <span className="hidden sm:inline">Library &amp; Upload</span>
+            <LayoutDashboard className="size-3.5 text-[var(--gold)]" aria-hidden="true" />
+            <span className="hidden lg:inline">Library &amp; Upload</span>
           </Link>
           {user.role === "ADMIN" ? (
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+              title="Admin Console"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
             >
-              <Shield className="size-3.5 text-[var(--accent-bright)]" />
-              <span className="hidden sm:inline">Admin</span>
+              <Shield className="size-3.5 text-[var(--accent-bright)]" aria-hidden="true" />
+              <span className="hidden lg:inline">Admin</span>
             </Link>
           ) : null}
           <button
+            type="button"
             onClick={() => void signOut()}
             title="Sign out"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--muted)] transition hover:bg-[var(--popover)] hover:text-[var(--foreground)]"
+            aria-label="Sign out"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--muted)] transition hover:bg-[var(--popover)] hover:text-[var(--foreground)]"
           >
-            <LogOut className="size-3.5" />
-            <span className="hidden sm:inline">Sign out</span>
+            <LogOut className="size-3.5" aria-hidden="true" />
+            <span className="hidden xl:inline">Sign out</span>
           </button>
-        </div>
+        </nav>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -1341,6 +1357,16 @@ function SessionList({
   );
 }
 
+function formatGreetingName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "there";
+  const honorific = /^(dr|prof|mr|mrs|ms|md|engr)\.?$/i;
+  if (honorific.test(parts[0]) && parts.length > 1) {
+    return `${parts[0]} ${parts[1].replace(/\.+$/, "")}`;
+  }
+  return parts[0].replace(/\.+$/, "");
+}
+
 function EmptyState({
   user,
   modelLabel,
@@ -1374,7 +1400,7 @@ function EmptyState({
       <h1 className="font-display mt-3 text-4xl font-medium tracking-tight sm:text-5xl">
         Good to see you,{" "}
         <span className="italic text-[var(--accent-bright)]">
-          {user.full_name.split(" ")[0]}.
+          {formatGreetingName(user.full_name)}.
         </span>
       </h1>
       <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-[var(--muted)]">

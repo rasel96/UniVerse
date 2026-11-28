@@ -189,10 +189,10 @@ export function CampusHeaderActions({
         <Link
           href="/directory"
           title="Faculty & Staff Directory"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
         >
-          <Users className="size-3.5 text-[var(--rose)]" />
-          <span className="hidden md:inline">Faculty &amp; Staff</span>
+          <Users className="size-3.5 text-[var(--rose)]" aria-hidden="true" />
+          <span className="hidden lg:inline">Faculty &amp; Staff</span>
         </Link>
       ) : null}
 
@@ -200,10 +200,10 @@ export function CampusHeaderActions({
         <Link
           href="/messages"
           title="Direct Messages"
-          className="relative inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+          className="relative inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
         >
-          <MessageCircle className="size-3.5 text-[var(--gold)]" />
-          <span className="hidden md:inline">Messages</span>
+          <MessageCircle className="size-3.5 text-[var(--gold)]" aria-hidden="true" />
+          <span className="hidden lg:inline">Messages</span>
           {counts.unread_messages > 0 ? (
             <span className="inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-[var(--accent)] px-1 py-px font-mono text-[10px] font-bold text-white">
               {counts.unread_messages > 99 ? "99+" : counts.unread_messages}

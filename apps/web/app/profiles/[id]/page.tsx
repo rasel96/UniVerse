@@ -241,7 +241,7 @@ export default function ProfileDetailPage() {
             Directory
           </Link>
           <Link
-            href="/"
+            href="/chat"
             className="hidden items-center gap-1 font-bold text-[var(--accent)] sm:inline-flex"
           >
             <BookOpen className="size-3.5" />

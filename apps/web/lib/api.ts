@@ -30,11 +30,13 @@ export function setAuthToken(token: string | null): void {
   if (typeof window === "undefined") return;
   try {
     if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
       window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
       if (PUBLIC_API) {
         void ensureFileToken();
       }
     } else {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
       window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
       _cachedFileToken = null;
       _fileTokenExpiresAt = 0;
@@ -47,7 +49,10 @@ export function setAuthToken(token: string | null): void {
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    return (
+      window.localStorage.getItem(TOKEN_STORAGE_KEY) ??
+      window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+    );
   } catch {
     return null;
   }

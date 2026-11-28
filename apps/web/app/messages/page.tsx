@@ -421,9 +421,9 @@ function MessagesContent() {
       {/* Compact Top Bar */}
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--background)]/92 px-4 py-2.5 backdrop-blur-md">
         <div className="flex items-center gap-2.5">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/chat" className="flex shrink-0 items-center gap-2 whitespace-nowrap">
             <span className="btn-primary grid size-7 place-items-center rounded-lg text-white">
-              <BookOpen className="size-3.5" />
+              <BookOpen className="size-3.5" aria-hidden="true" />
             </span>
             <span className="font-display text-base font-semibold tracking-tight text-[var(--foreground)]">
               UnVerse<span className="text-[var(--accent-bright)]">.</span>

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { FadeRise, SpotlightCard } from "@/components/ui/motion";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { HomeHeaderActions } from "@/components/ui/home-header-actions";
 import { getHealth } from "@/lib/api";
 
 const PILLARS = [
@@ -96,22 +96,7 @@ export default async function HomePage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <ThemeToggle />
-            <Link
-              href="/login"
-              className="rounded-xl px-3.5 py-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--rose)]"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/chat"
-              className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
-            >
-              Open Chat
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
+          <HomeHeaderActions />
         </div>
       </header>
 

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
 
     # --- Database -----------------------------------------------------------
     database_url: str = "postgresql://postgres:postgres@127.0.0.1:54322/universe"
+    database_url_unpooled: str = ""
     db_pooled: bool = True
     db_min_pool: int = 1
     db_max_pool: int = 10
@@ -136,6 +137,11 @@ class Settings(BaseSettings):
     @property
     def trusted_proxy_set(self) -> set[str]:
         return {p.strip() for p in self.trusted_proxies.split(",") if p.strip()}
+
+    @property
+    def effective_direct_database_url(self) -> str:
+        """Direct (non-pooled) DSN for schema migrations, advisory locks, and admin DDL."""
+        return (self.database_url_unpooled or "").strip() or self.database_url
 
     @property
     def is_local(self) -> bool:

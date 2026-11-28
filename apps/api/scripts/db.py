@@ -40,15 +40,22 @@ TABLES = [
     "chat_messages",
     "message_citations",
     "knowledge_gaps",
+    "knowledge_gap_watchers",
     "query_cache",
+    "notifications",
+    "profile_follows",
+    "dm_conversations",
+    "dm_messages",
+    "stored_files",
     "app_meta",
 ]
 
 
 async def _connect() -> asyncpg.Connection:
-    return await asyncpg.connect(
-        clean_database_url(settings.database_url), statement_cache_size=0
-    )
+    # Always prefer DATABASE_URL_UNPOOLED (direct Neon endpoint) for schema
+    # migrations & session-level pg_advisory_lock(), falling back to DATABASE_URL.
+    direct_dsn = clean_database_url(settings.effective_direct_database_url)
+    return await asyncpg.connect(direct_dsn, statement_cache_size=0)
 
 
 async def run_sql_file(conn: asyncpg.Connection, path: Path) -> None:

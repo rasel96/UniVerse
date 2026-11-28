@@ -23,7 +23,7 @@ services:
       - key: DB_POOLED
         value: "true"
       - key: DB_MIN_POOL
-        value: "1"
+        value: "0"
       - key: DB_MAX_POOL
         value: "5"
       - key: TOKENHARBOR_BASE_URL
@@ -52,3 +52,5 @@ services:
         sync: false
       - key: WORKER_ENABLED
         value: "true"
+      - key: WORKER_POLL_SECONDS
+        value: "600"

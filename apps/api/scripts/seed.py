@@ -194,7 +194,7 @@ USERS: list[dict[str, Any]] = [
 
 async def main() -> None:
     conn = await asyncpg.connect(
-        clean_database_url(settings.database_url), statement_cache_size=0
+        clean_database_url(settings.effective_direct_database_url), statement_cache_size=0
     )
     try:
         departments = {

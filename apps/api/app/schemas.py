@@ -75,6 +75,7 @@ class RegisterRequest(BaseModel):
     department_id: UUID | None = None
     batch_session: str | None = Field(default=None, max_length=30)
     current_semester: int | None = Field(default=None, ge=1, le=12)
+    designation: str | None = Field(default=None, max_length=120)
     preferred_lang: Literal["bn", "en"] = "en"
 
     @field_validator("email")

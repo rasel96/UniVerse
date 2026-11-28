@@ -40,6 +40,17 @@ def test_clean_database_url_strips_neon_channel_binding_keeps_sslmode() -> None:
     assert cleaned.startswith("postgresql://user:pass@ep-cool-123-pooler")
 
 
+def test_effective_direct_database_url_prefers_unpooled(monkeypatch) -> None:
+    pooled = "postgresql://u:p@ep-abc-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+    direct = "postgresql://u:p@ep-abc.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+    monkeypatch.setattr(settings, "database_url", pooled)
+    monkeypatch.setattr(settings, "database_url_unpooled", direct)
+    assert settings.effective_direct_database_url == direct
+
+    monkeypatch.setattr(settings, "database_url_unpooled", "")
+    assert settings.effective_direct_database_url == pooled
+
+
 def test_file_token_rejected_on_api_routes_and_accepted_for_file_routes() -> None:
     uid = uuid4()
     token = create_file_token(str(uid), tv=2, minutes=10)

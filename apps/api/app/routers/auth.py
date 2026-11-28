@@ -114,6 +114,18 @@ async def register(
             raise HTTPException(status_code=422, detail="Unknown department")
 
     initial_status = "PENDING" if payload.role in ("TEACHER", "STAFF") else "ACTIVE"
+    is_student = payload.role == "STUDENT"
+    batch_session = (
+        payload.batch_session.strip()
+        if is_student and payload.batch_session and payload.batch_session.strip()
+        else None
+    )
+    current_semester = payload.current_semester if is_student else None
+    designation = (
+        payload.designation.strip()
+        if (not is_student) and payload.designation and payload.designation.strip()
+        else None
+    )
 
     try:
         password_hash = hash_password(payload.password)
@@ -125,8 +137,8 @@ async def register(
             """
             INSERT INTO profiles (email, password_hash, full_name, university_id,
                                   role, status, department_id, batch_session,
-                                  current_semester, preferred_lang)
-            VALUES ($1, $2, $3, $4, $5::user_role, $6::account_status, $7, $8, $9, $10)
+                                  current_semester, designation, preferred_lang)
+            VALUES ($1, $2, $3, $4, $5::user_role, $6::account_status, $7, $8, $9, $10, $11)
             RETURNING id
             """,
             payload.email,
@@ -136,8 +148,9 @@ async def register(
             payload.role,
             initial_status,
             payload.department_id,
-            payload.batch_session.strip() if payload.batch_session else None,
-            payload.current_semester,
+            batch_session,
+            current_semester,
+            designation,
             payload.preferred_lang,
         )
     except asyncpg.UniqueViolationError as exc:

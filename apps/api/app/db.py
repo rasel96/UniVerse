@@ -37,20 +37,28 @@ async def init_pool() -> asyncpg.Pool:
     if _pool is not None:
         return _pool
 
+    dsn = clean_database_url(settings.database_url)
     kwargs: dict[str, Any] = {
-        "dsn": clean_database_url(settings.database_url),
+        "dsn": dsn,
         "min_size": settings.db_min_pool,
         "max_size": settings.db_max_pool,
         "command_timeout": 60,
+        # Recycle idle connections before Neon's 5-minute scale-to-zero suspend window
+        "max_inactive_connection_lifetime": 240.0,
     }
-    # pgbouncer (Supabase transaction pooler) does not support prepared
-    # statements. Without this you get intermittent
-    # "prepared statement __asyncpg_stmt_x__ already exists".
-    if settings.db_pooled:
+    # PgBouncer transaction poolers (Neon -pooler / Supabase :6543) do not support
+    # prepared statements. Auto-enable statement_cache_size=0 when DB_POOLED=true
+    # or when a Neon "-pooler" hostname is detected.
+    if settings.db_pooled or "-pooler." in dsn:
         kwargs["statement_cache_size"] = 0
 
     _pool = await asyncpg.create_pool(**kwargs)
-    log.info("database pool ready (min=%s max=%s)", settings.db_min_pool, settings.db_max_pool)
+    log.info(
+        "database pool ready (min=%s max=%s pooled=%s)",
+        settings.db_min_pool,
+        settings.db_max_pool,
+        kwargs.get("statement_cache_size") == 0,
+    )
     return _pool
 
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  AlertCircle,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
@@ -26,53 +27,58 @@ const FIELD =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--panel)] px-3.5 py-2.5 text-sm text-[var(--foreground)] outline-none transition placeholder:text-[var(--muted)]/60 focus:border-[var(--accent-bright)] focus:ring-2 focus:ring-[var(--accent)]/20";
 
 const SHOW_DEMO_ACCOUNTS =
-  process.env.NEXT_PUBLIC_DEMO_MODE !== "false" &&
-  process.env.NODE_ENV !== "production";
+  process.env.NODE_ENV === "development" &&
+  process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
 
-const DEMO_ACCOUNTS = [
-  {
-    label: "Admin",
-    role: "ADMIN",
-    dot: "bg-[var(--gold)]",
-    email: "admin@university.edu",
-    password: "Admin@12345",
-  },
-  {
-    label: "Teacher",
-    role: "TEACHER",
-    dot: "bg-[var(--accent-bright)]",
-    email: "teacher@university.edu",
-    password: "Teacher@12345",
-  },
-  {
-    label: "Staff",
-    role: "STAFF",
-    dot: "bg-[var(--rose)]",
-    email: "staff@university.edu",
-    password: "Staff@12345",
-  },
-  {
-    label: "Student",
-    role: "STUDENT",
-    dot: "bg-[var(--accent)]",
-    email: "student1@university.edu",
-    password: "Student@12345",
-  },
-];
+const DEMO_ACCOUNTS = SHOW_DEMO_ACCOUNTS
+  ? [
+      {
+        label: "Admin",
+        role: "ADMIN",
+        dot: "bg-[var(--gold)]",
+        email: "admin@university.edu",
+        password: "Admin@12345",
+      },
+      {
+        label: "Teacher",
+        role: "TEACHER",
+        dot: "bg-[var(--accent-bright)]",
+        email: "teacher@university.edu",
+        password: "Teacher@12345",
+      },
+      {
+        label: "Staff",
+        role: "STAFF",
+        dot: "bg-[var(--rose)]",
+        email: "staff@university.edu",
+        password: "Staff@12345",
+      },
+      {
+        label: "Student",
+        role: "STUDENT",
+        dot: "bg-[var(--accent)]",
+        email: "student1@university.edu",
+        password: "Student@12345",
+      },
+    ]
+  : [];
 
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [universityId, setUniversityId] = useState("");
   const [role, setRole] = useState("STUDENT");
   const [batchSession, setBatchSession] = useState("");
   const [semester, setSemester] = useState("");
+  const [designation, setDesignation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function loginWith(rawEmail: string, rawPassword: string) {
@@ -114,10 +120,17 @@ export default function LoginPage() {
       return;
     }
 
+    const submittedConfirm = String(fd.get("confirm-password") ?? confirmPassword);
+    if (submittedPassword !== submittedConfirm) {
+      setError("Passwords do not match. Please re-enter the same password.");
+      return;
+    }
+
     setError(null);
     setPendingNotice(null);
     setBusy(true);
     try {
+      const isStudent = role === "STUDENT";
       const result = await api<TokenResponse>("/auth/register", {
         method: "POST",
         body: {
@@ -126,8 +139,9 @@ export default function LoginPage() {
           full_name: fullName,
           university_id: universityId,
           role,
-          batch_session: batchSession.trim() || null,
-          current_semester: semester ? Number(semester) : null,
+          batch_session: isStudent ? batchSession.trim() || null : null,
+          current_semester: isStudent && semester ? Number(semester) : null,
+          designation: !isStudent ? designation.trim() || null : null,
         },
       });
       if (result.user.status === "PENDING") {
@@ -268,6 +282,8 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => {
                       setMode(tab);
+                      setConfirmPassword("");
+                      setShowConfirmPassword(false);
                       setError(null);
                       setPendingNotice(null);
                     }}
@@ -343,54 +359,110 @@ export default function LoginPage() {
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
                             className={FIELD}
-                            placeholder="Nusrat Jahan"
+                            placeholder={
+                              role === "TEACHER"
+                                ? "Mr. Karim"
+                                : role === "STAFF"
+                                  ? "Mr. Abrar"
+                                  : "Nusrat Jahan"
+                            }
                           />
                         </Field>
-                        <Field label="University ID">
+                        <Field
+                          label={role === "STUDENT" ? "University ID" : "Employee / University ID"}
+                        >
                           <input
                             required
                             minLength={2}
                             value={universityId}
                             onChange={(e) => setUniversityId(e.target.value)}
                             className={FIELD}
-                            placeholder="CSE-2023-014"
+                            placeholder={
+                              role === "TEACHER"
+                                ? "EMP-1003"
+                                : role === "STAFF"
+                                  ? "EMP-2002"
+                                  : "CSE-2023-014"
+                            }
                           />
                         </Field>
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <Field label="Role">
-                          <select
-                            value={role}
-                            onChange={(e) => setRole(e.target.value)}
-                            className={FIELD}
-                          >
-                            <option value="STUDENT">Student</option>
-                            <option value="TEACHER">Teacher</option>
-                            <option value="STAFF">Staff</option>
-                          </select>
-                        </Field>
-                        <Field label="Batch">
-                          <input
-                            value={batchSession}
-                            onChange={(e) => setBatchSession(e.target.value)}
-                            className={FIELD}
-                            placeholder="2023-24"
-                          />
-                        </Field>
-                        <Field label="Semester">
-                          <input
-                            value={semester}
-                            onChange={(e) =>
-                              setSemester(e.target.value.replace(/\D/g, ""))
-                            }
-                            inputMode="numeric"
-                            maxLength={2}
-                            className={FIELD}
-                            placeholder="5"
-                          />
-                        </Field>
-                      </div>
+                      {role === "STUDENT" ? (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <Field label="Role">
+                            <select
+                              value={role}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setRole(next);
+                                if (next !== "STUDENT") {
+                                  setBatchSession("");
+                                  setSemester("");
+                                }
+                              }}
+                              className={FIELD}
+                            >
+                              <option value="STUDENT">Student</option>
+                              <option value="TEACHER">Teacher</option>
+                              <option value="STAFF">Staff</option>
+                            </select>
+                          </Field>
+                          <Field label="Batch">
+                            <input
+                              value={batchSession}
+                              onChange={(e) => setBatchSession(e.target.value)}
+                              className={FIELD}
+                              placeholder="2023-24"
+                            />
+                          </Field>
+                          <Field label="Semester">
+                            <input
+                              value={semester}
+                              onChange={(e) =>
+                                setSemester(e.target.value.replace(/\D/g, ""))
+                              }
+                              inputMode="numeric"
+                              maxLength={2}
+                              className={FIELD}
+                              placeholder="5"
+                            />
+                          </Field>
+                        </div>
+                      ) : (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Field label="Role">
+                            <select
+                              value={role}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setRole(next);
+                                if (next === "STUDENT") {
+                                  setDesignation("");
+                                }
+                              }}
+                              className={FIELD}
+                            >
+                              <option value="STUDENT">Student</option>
+                              <option value="TEACHER">Teacher</option>
+                              <option value="STAFF">Staff</option>
+                            </select>
+                          </Field>
+                          <Field label="Designation (optional)">
+                            <input
+                              value={designation}
+                              onChange={(e) => setDesignation(e.target.value)}
+                              maxLength={120}
+                              className={FIELD}
+                              placeholder={
+                                role === "TEACHER"
+                                  ? "Assistant Professor"
+                                  : "Administrative Officer"
+                              }
+                            />
+                          </Field>
+                        </div>
+                      )}
                     </>
                   )}
 
@@ -402,7 +474,13 @@ export default function LoginPage() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className={FIELD}
-                      placeholder="student1@university.edu"
+                      placeholder={
+                        mode === "register" && role === "TEACHER"
+                          ? "teacher@university.edu"
+                          : mode === "register" && role === "STAFF"
+                            ? "staff@university.edu"
+                            : "student1@university.edu"
+                      }
                       autoComplete="email"
                     />
                   </Field>
@@ -442,6 +520,55 @@ export default function LoginPage() {
                     ) : null}
                   </Field>
 
+                  {mode === "register" && (
+                    <Field label="Re-enter password" icon={<Lock className="size-3.5" />}>
+                      <div className="relative">
+                        <input
+                          name="confirm-password"
+                          required
+                          type={showConfirmPassword ? "text" : "password"}
+                          minLength={8}
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          className={`${FIELD} pr-10 ${
+                            confirmPassword.length > 0 && confirmPassword !== password
+                              ? "border-[var(--accent-bright)]"
+                              : ""
+                          }`}
+                          placeholder="Re-enter your password"
+                          autoComplete="new-password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword((prev) => !prev)}
+                          aria-label={
+                            showConfirmPassword
+                              ? "Hide confirm password"
+                              : "Show confirm password"
+                          }
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[var(--muted)] transition hover:bg-[var(--wash)] hover:text-[var(--foreground)]"
+                        >
+                          {showConfirmPassword ? (
+                            <EyeOff className="size-4" />
+                          ) : (
+                            <Eye className="size-4" />
+                          )}
+                        </button>
+                      </div>
+                      {confirmPassword.length > 0 && confirmPassword !== password ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-bright)]">
+                          <AlertCircle className="size-3 shrink-0" />
+                          Passwords do not match
+                        </span>
+                      ) : confirmPassword.length >= 8 && confirmPassword === password ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--gold)]">
+                          <CheckCircle2 className="size-3 shrink-0" />
+                          Passwords match
+                        </span>
+                      ) : null}
+                    </Field>
+                  )}
+
                   {error && (
                     <p className="rounded-xl border border-[var(--ochre)]/30 bg-[var(--ochre-soft)] px-3.5 py-2.5 text-xs text-[var(--ochre)]">
                       {error}
@@ -450,11 +577,18 @@ export default function LoginPage() {
 
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      (mode === "register" &&
+                        confirmPassword.length > 0 &&
+                        confirmPassword !== password)
+                    }
                     className="btn-primary w-full rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-50"
                   >
                     {busy
-                      ? "Signing in…"
+                      ? mode === "login"
+                        ? "Signing in…"
+                        : "Creating account…"
                       : mode === "login"
                         ? "Sign in"
                         : "Create account"}
@@ -464,7 +598,7 @@ export default function LoginPage() {
             </AnimatePresence>
           </div>
 
-          {SHOW_DEMO_ACCOUNTS ? (
+          {SHOW_DEMO_ACCOUNTS && mode === "login" ? (
             <SpotlightCard className="rounded-2xl p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-mono text-[10px] font-semibold tracking-wider text-[var(--muted)] uppercase">

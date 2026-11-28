@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 // Server-side origin of the FastAPI process. Override when the API is not on
@@ -8,6 +9,7 @@ const API_ORIGIN = (
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  outputFileTracingRoot: path.join(__dirname),
   experimental: {
     // Chat responses stream for tens of seconds; keep proxy timeouts generous.
     proxyTimeout: 120_000,

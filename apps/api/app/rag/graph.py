@@ -37,6 +37,7 @@ from typing import Any, TypedDict
 from uuid import UUID
 
 from app.config import settings
+from app.embedding import backend as active_embedding_backend
 from app.rag import cache as answer_cache
 from app.rag import llm, smalltalk
 from app.rag.language import answer_language_instruction, detect_language
@@ -52,22 +53,62 @@ from app.rag.search import (
 
 log = logging.getLogger(__name__)
 
+# Hidden prefix emitted by the synthesis LLM when the retrieved sources do not
+# actually answer the user's question. Stripped before reaching the user, and
+# used to downgrade verdict -> "no_evidence", clear irrelevant citations, and
+# trigger automatic Knowledge Gap logging + Staff/Admin notifications.
+NO_EVIDENCE_SENTINEL = "[[NO_EVIDENCE]]"
+
+# Fallback heuristic when an LLM forgets the sentinel but explicitly states
+# that the provided sources do not contain the requested university information.
+_LLM_NO_EVIDENCE_RE = re.compile(
+    r"(?:"
+    # Bengali explicit no-evidence phrasings
+    r"(?:প্রদত্ত|দেওয়া|দেওয়া|বর্তমান|অফিশিয়াল|অফিসিয়াল)?\s*(?:সোর্স(?:গুলোতে|ে)|ডকুমেন্ট(?:গুলোতে|ে)|তথ্যসূত্রে)[^.\n।]{0,120}(?:কোনো|কোন)\s*(?:নিয়ম|নিয়ম|নীতিমালা|তথ্য|উল্লেখ|বিবরণ|নির্দেশনা)?\s*(?:নেই|পাওয়া\s*যায়নি|পাওয়া\s*যায়নি|উল্লেখ\s*নেই|দেওয়া\s*নেই|দেওয়া\s*নেই|অনুপস্থিত)|"
+    r"(?:এ|এই)\s*বিষয়ে\s*(?:আমার\s*কাছে|সোর্সে|ডকুমেন্টে|আর্কাইভে)?[^.\n।]{0,60}(?:নিশ্চিত\s*)?(?:কোনো|কোন)\s*তথ্য\s*(?:নেই|দিতে\s*পারছি\s*না|পাওয়া\s*যায়নি|পাওয়া\s*যায়নি)|"
+    r"এই\s*তথ্য\s*(?:সোর্সে|ডকুমেন্টে|আর্কাইভে)\s*(?:নেই|অনুপস্থিত|পাওয়া\s*যায়নি|পাওয়া\s*যায়নি)|"
+    r"নলেজ\s*গ্যাপ\s*হিসেবে\s*লগ|"
+    # English explicit no-evidence phrasings
+    r"\b(?:the\s+)?(?:provided|given|available|official)\s+(?:sources?|documents?|excerpts?|context)\s+(?:do\s+not|don't|does\s+not|doesn't)\s+(?:contain|mention|include|have|cover|provide)\b|"
+    r"\b(?:no|not\s+any)\s+(?:official\s+)?(?:information|policy|policies|rules?|details?|record|mention)\s+(?:about|regarding|on|for)[^.\n]{0,80}\b(?:in\s+the\s+(?:provided|given|available|official)\s+(?:sources?|documents?|archive)|is\s+(?:available|found|present))|"
+    r"\b(?:couldn't|could\s+not|cannot|can't)\s+find\s+(?:any\s+)?(?:official\s+)?(?:information|policy|document|notice|details?)\b|"
+    r"\b(?:not\s+(?:mentioned|found|included|covered|available)\s+in\s+the\s+(?:provided|given|official)\s+(?:sources?|documents?|archive))\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def detect_llm_no_evidence(text: str) -> bool:
+    """True when the LLM response indicates the sources do not answer the question."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return True
+    if cleaned.startswith(NO_EVIDENCE_SENTINEL):
+        return True
+    # Check the opening conclusion & closing summary where models state missing info
+    head = cleaned[:450]
+    tail = cleaned[-300:] if len(cleaned) > 450 else ""
+    return bool(_LLM_NO_EVIDENCE_RE.search(head) or (tail and _LLM_NO_EVIDENCE_RE.search(tail)))
+
+
 REFUSALS = {
     "en": (
-        "I couldn't find an official document matching that in your current scope. "
-        "I've logged it as a knowledge gap for the relevant university office. "
-        "You can try widening the filters below, asking about a specific notice or "
-        "fee/exam topic, or asking “What's the latest update?” to see recent uploads."
+        "I don't have an official university document covering that topic yet. "
+        "I've automatically notified **University Staff & Administrators** and logged "
+        "your request — you'll receive a notification in your bell as soon as the "
+        "relevant notice or policy is uploaded."
     ),
     "bn": (
-        "আপনার নির্বাচিত পরিধির ডকুমেন্টে এই বিষয়ে কোনো তথ্য পাওয়া যায়নি। "
-        "বিষয়টি সংশ্লিষ্ট অফিসের জন্য নলেজ গ্যাপ হিসেবে লগ করা হয়েছে। "
-        "ফিল্টার বাড়িয়ে আবার চেষ্টা করুন, অথবা সাম্প্রতিক নোটিশ দেখতে “সর্বশেষ আপডেট কী?” জিজ্ঞাসা করুন।"
+        "এই বিষয়ে বিশ্ববিদ্যালয়ের কোনো অফিসিয়াল ডকুমেন্ট বা নীতিমালা এখনো আর্কাইভে "
+        "যুক্ত করা হয়নি। আপনার প্রশ্নটি স্বয়ংক্রিয়ভাবে **অ্যাডমিন ও সংশ্লিষ্ট স্টাফদের** "
+        "কাছে নোটিফিকেশন হিসেবে পাঠানো হয়েছে — তথ্যটি আপলোড হলেই আপনি সাথে সাথে "
+        "নোটিফিকেশন পাবেন।"
     ),
     "banglish": (
-        "আপনার নির্বাচিত পরিধির ডকুমেন্টে এই বিষয়ে কোনো তথ্য পাওয়া যায়নি। "
-        "বিষয়টি সংশ্লিষ্ট অফিসের জন্য নলেজ গ্যাপ হিসেবে লগ করা হয়েছে। "
-        "ফিল্টার বাড়িয়ে আবার চেষ্টা করুন, অথবা “সর্বশেষ আপডেট কী?” জিজ্ঞাসা করুন।"
+        "এই বিষয়ে বিশ্ববিদ্যালয়ের কোনো অফিসিয়াল ডকুমেন্ট বা নীতিমালা এখনো আর্কাইভে "
+        "যুক্ত করা হয়নি। আপনার প্রশ্নটি স্বয়ংক্রিয়ভাবে **অ্যাডমিন ও সংশ্লিষ্ট স্টাফদের** "
+        "কাছে নোটিফিকেশন হিসেবে পাঠানো হয়েছে — তথ্যটি আপলোড হলেই আপনি সাথে সাথে "
+        "নোটিফিকেশন পাবেন।"
     ),
 }
 
@@ -115,14 +156,15 @@ _NARROW_TOPICS_RE = re.compile(
 )
 
 _RECENCY_RE = re.compile(
-    r"(?:\b(?:latest|newest|most\s+recent|recent)\b|"
-    r"\bwhat(?:'s|s|\s+is|\s+are)\s+(?:the\s+)?(?:latest|new|newest|recent|available|uploaded|here)\b|"
+    r"(?:\b(?:latest|lates|newest|most\s+recent|recent)\b|"
+    r"\b(?:new|latest|lates|recent)\s+(?:kono\s+)?(?:updates?|notices?|info|information|docs?|documents?)\b|"
+    r"\bwhat(?:'s|s|\s+is|\s+are)\s+(?:the\s+)?(?:latest|lates|new|newest|recent|available|uploaded|here)\b|"
     r"\bwhat\s+(?:kind\s+of\s+|types?\s+of\s+)?(?:things?|stuff|items?|docs?|documents?|files?|notices?|circulars?|updates?|info|information|data|records?)?\s*(?:do\s+you\s+have|you\s+have|have\s+you\s+got|are\s+available|is\s+available|is\s+in\s+(?:the\s+|your\s+)?(?:library|archive|database|system)|are\s+in\s+(?:the\s+|your\s+)?(?:library|archive|database|system))\b|"
     r"\b(?:show|list|give|tell)\s+(?:me\s+)?(?:what\s+you\s+have|everything\s+you\s+have|(?:the\s+|all\s+)?(?:latest|recent|new|available|uploaded)?\s*(?:notices?|updates?|documents?|docs?|files?|circulars?|uploads?|things?|items?|stuff))\b|"
     r"\bany(?:thing)?\s+(?:new|latest|recent|updates?)\b|"
-    r"\b(?:notun|latest)\s+(?:ki(?:\s+ki)?|kon|kono)\b|"
-    r"\b(?:ki\s*ki|kiki|ki)\s+(?:notice|update|document|file|jinish|ache|ase)\b|"
-    r"\btomar\s+kache\s+ki\b|"
+    r"\b(?:notun|latest|lates)\s+(?:ki(?:\s+ki)?|kon|kono)\b|"
+    r"\b(?:ki\s*ki|kiki|ki)\s+(?:notice|update|document|file|info|jinish|ache|ase)\b|"
+    r"\btomar\s+(?:kache|kace|kase)\s+(?:latest\s+|new\s+|notun\s+)?ki\b|"
     r"সর্বশেষ|সাম্প্রতিক|নতুন\s*(?:কী|কি)|কী\s*কী\s*(?:আছে|ডকুমেন্ট|নোটিশ|তথ্য|ফাইল)|তোমার\s+কাছে\s*(?:কী|কি))",
     re.IGNORECASE,
 )
@@ -312,9 +354,12 @@ _ARCHIVE_CONTAINER_RE = re.compile(
 _UNIVERSITY_SIGNAL_RE = re.compile(
     r"(?:\b(?:university|varsity|jstu|campus|department|dept|faculty|registrar|"
     r"accounts?\s*office|controller|provost|proctor|dean|vice\s*chancellor|vc|"
-    r"chairman|advisor|office|administration|notice|notices|circular|circulars|"
+    r"chairman|advisor|office|administration|staff|staf|teacher|teachers|professor|"
+    r"notice|notices|circular|circulars|"
     r"memo|syllabus|curriculum|routine|schedule|timetable|calendar|deadline|"
+    r"class|classes|1st\s*year|2nd\s*year|3rd\s*year|4th\s*year|"
     r"exam|exams|examination|midterm|final|quiz|retake|makeup|make-up|improvement|"
+    r"fail|failed|failing|backlog|supplementary|promotion|"
     r"result|results|grade|grades|cgpa|gpa|credit|credits|prerequisite|prerequisites|"
     r"registration|enroll|enrollment|admission|semester|batch|section|course|courses|"
     r"thesis|dissertation|rubric|lab|manual|past\s*paper|question\s*paper|attendance|"
@@ -329,8 +374,8 @@ _UNIVERSITY_SIGNAL_RE = re.compile(
     r"where\s+is|kothay|kobe|koto\s*taka|taka|bdt|"
     r"porikkha|parikkha|chuti|bhorti|borti|beton|jorimana|britti|kaksho|tarikh|"
     r"shomoy|somoy|khule|bondho|abedon|harale)\b|"
-    r"বিশ্ববিদ্যালয়|ভার্সিটি|ক্যাম্পাস|বিভাগ|রেজিস্ট্রার|অফিস|নোটিশ|বিজ্ঞপ্তি|স্মারক|"
-    r"সিলেবাস|রুটিন|সময়সূচি|পরীক্ষা|ফাইনাল|মিডটার্ম|কক্ষ|রুম|ফি|বেতন|জরিমানা|বৃত্তি|"
+    r"বিশ্ববিদ্যালয়|ভার্সিটি|ক্যাম্পাস|বিভাগ|রেজিস্ট্রার|অফিস|স্টাফ|শিক্ষক|নোটিশ|বিজ্ঞপ্তি|স্মারক|"
+    r"সিলেবাস|রুটিন|ক্লাস|সময়সূচি|পরীক্ষা|ফাইনাল|মিডটার্ম|ফেল|রিটেক|কক্ষ|রুম|ফি|বেতন|জরিমানা|বৃত্তি|"
     r"বাস|পরিবহন|লাইব্রেরি|হল|আবাসিক|অনাবাসিক|হোস্টেল|ছুটি|ঈদ|ভর্তি|সেমিস্টার|"
     r"ট্রান্সক্রিপ্ট|সার্টিফিকেট|থিসিস|ল্যাব|ক্রেডিট|উপস্থিতি|ডকুমেন্ট|নিয়ম)",
     re.IGNORECASE,
@@ -345,12 +390,13 @@ _PURE_CASUAL_RE = re.compile(
     r"(?:write|compose|draft|make)\s+(?:me\s+)?(?:a\s+)?(?:poem|story|joke|song|bio|caption|code|script|function|paragraph|essay|email|letter)|"
     r"motivate\s+me|let'?s\s+(?:chat|talk)|"
     r"(?:i'?m|i\s+am|ami)\s+(?:bored|tired|stressed|sad|happy|nervous|lonely|sleepy|hungry)|"
-    r"ki\s+obostha|kemon\s+ach\w*|kmn\s+ach\w*|valo\s+ach\w*|bhalo\s+ach\w*|"
+    r"ki\s+obostha|kemon\s+(?:ach|as)\w*|kmn\s+(?:ach|as)\w*|valo\s+(?:ach|as)\w*|bhalo\s+(?:ach|as)\w*|"
     r"ki\s+khobor|ki\s+korteso|ki\s+korcho|ki\s+koro|tumi\s+kemon|apni\s+kemon|"
-    r"tomar\s+(?:naam|nam|name|obostha|khobor|bepare)|ke\s+baniyeche|"
+    r"(?:tomar|amar|amr|my)\s+(?:naam|nam|name)\b|"
+    r"tomar\s+(?:obostha|khobor|bepare)|ke\s+baniyeche|"
     r"golpo\s+bolo|joke\s+bolo|ekta\s+joke|kobita\s+likho|chat\s+kori|kotha\s+boli|"
     r"haha+|hehe+|lol|lmao|good\s+job|well\s+done|shabash|darun|osthir|josss?)\b|"
-    r"কেমন\s+আছ|কী\s+অবস্থা|কি\s+অবস্থা|কী\s+করছ|কি\s+করছ|তোমার\s+নাম|"
+    r"কেমন\s+আছ|কী\s+অবস্থা|কি\s+অবস্থা|কী\s+করছ|কি\s+করছ|তোমার\s+নাম|আমার\s+নাম|"
     r"গল্প\s+বল|কৌতুক|জোকস|কবিতা\s+লিখ|হাহা|দারুণ|অসাধারণ)",
     re.IGNORECASE,
 )
@@ -996,15 +1042,27 @@ async def grade_node(state: AgentState) -> AgentState:
     if not reranked:
         # Fast no-reranker production mode: enforce cosine similarity floor so
         # unrelated missing topics still trigger honest refusals & Knowledge Gaps.
+        # gemini-embedding-001 produces higher baseline cosine scores (~0.55–0.65
+        # even between unrelated academic docs) than local Qwen/BGE models.
+        try:
+            is_gemini = active_embedding_backend() == "gemini"
+        except Exception:  # noqa: BLE001
+            is_gemini = False
+
         if dense_top > 0.0:
+            grounded_floor = 0.72 if is_gemini else 0.56
+            hybrid_dense_floor = 0.66 if is_gemini else 0.48
+            title_dense_floor = 0.58 if is_gemini else 0.44
+            weak_dense_floor = 0.64 if is_gemini else 0.45
+
             if (
-                dense_top >= 0.56
-                or (top >= t_high and dense_top >= 0.48)
-                or (state.get("title_matched") and dense_top >= 0.44)
+                dense_top >= grounded_floor
+                or (top >= t_high and dense_top >= hybrid_dense_floor)
+                or (state.get("title_matched") and dense_top >= title_dense_floor)
             ):
                 state["verdict"] = "grounded"
                 return state
-            if dense_top >= 0.45 and top >= t_low:
+            if dense_top >= weak_dense_floor and top >= t_low:
                 state["verdict"] = "weak"
                 return state
             state["verdict"] = "no_evidence"
@@ -1049,23 +1107,28 @@ async def compose_node(state: AgentState) -> AgentState:
     if verdict == "no_evidence":
         return await refuse_node(state)
 
+    now_context = smalltalk.format_current_datetime_context()
+
     route_mode = state.get("route_mode", "standard")
     if route_mode == "general_chat":
         system = (
-            "You are UniVerse, a warm, friendly, sharp bilingual AI assistant for a "
+            "You are UnVerse, a warm, friendly, sharp bilingual AI assistant for a "
             "Bangladeshi university. Right now the user is having a casual conversation "
             "or asking a general-knowledge, study, coding, or writing question — not "
             "looking up a specific official notice.\n\n"
+            f"Current real-world date & time: {now_context}\n\n"
             "Rules:\n"
             "1. Respond naturally, warmly, and concisely in a helpful conversational tone.\n"
-            "2. Remember and use details from the conversation history below.\n"
-            "3. STRICT INSTITUTIONAL GUARD: Never invent or guess official university "
+            "2. Always use the exact current date & time above if the user asks about "
+            "today's date, day of the week, or current time.\n"
+            "3. Remember and use details from the conversation history below.\n"
+            "4. STRICT INSTITUTIONAL GUARD: Never invent or guess official university "
             "facts (fees, exam rooms, dates, deadlines, Wi-Fi passwords, office policies, "
             "or circulars). If they ask for an official university policy or figure, "
             "politely explain you need to check the official archive for that and ask "
             "them to mention the topic/course/notice name.\n"
-            "4. Do NOT fabricate bracketed citations like [1] in general chat.\n"
-            f"5. {answer_language_instruction(state['language'])}"
+            "5. Do NOT fabricate bracketed citations like [1] in general chat.\n"
+            f"6. {answer_language_instruction(state['language'])}"
         )
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
         for turn in (state.get("history") or [])[-6:]:
@@ -1138,20 +1201,33 @@ async def compose_node(state: AgentState) -> AgentState:
     sources = "\n\n".join(_source_block(entry) for entry in grouped)
 
     system = (
-        "You are UniVerse, a friendly, sharp bilingual knowledge assistant for a "
+        "You are UnVerse, a friendly, sharp bilingual knowledge assistant for a "
         "Bangladeshi university. You help students, teachers, staff, and admins.\n\n"
+        f"Current real-world date & time: {now_context}\n\n"
         "Core rules:\n"
         "1. Base all university facts ONLY on the numbered sources below (and the prior "
         "verified conversation). Never invent dates, fees, room numbers, or policies.\n"
         "2. Place an inline citation marker like [1] immediately after factual statements "
         "(dates, fees, rooms, course codes, deadlines, rules). Never cite an index higher "
         "than the highest source number provided.\n"
-        "3. Copy numbers, dates, course codes, and room names accurately from the sources.\n"
+        "3. Copy numbers, dates, course codes, and room names accurately from the sources. "
+        "Use the exact current date, day of the week, and tomorrow's weekday above whenever the "
+        "user asks about 'today' (আজ/ajke), 'tomorrow' (কাল/কালকে/klk), 'yesterday', or whether "
+        "a class routine / exam / deadline applies right now.\n"
         "4. Conflict priority: if two official sources conflict, treat the source with the "
         "LATER `Effective` date as current truth, state it clearly first, and briefly note "
         "what changed. If a source is `Student Contributed`, mention it is peer-contributed.\n"
-        "5. If a specific detail isn't in the sources, state what IS in the sources and "
-        "briefly note what's missing — never guess.\n"
+        "5. STRICT MISSING-INFORMATION RULE: If the numbered sources below do NOT actually "
+        "contain information that answers the user's core question (for example, the sources "
+        "are about fees or a different course when the user asked about failing/retaking a "
+        f"course), start your response with the exact marker `{NO_EVIDENCE_SENTINEL}` on the "
+        "very first character, followed by a concise, helpful 2-3 sentence message in the "
+        "user's language explaining that this official policy/information is not yet uploaded "
+        "in the university archive and that **University Staff & Administrators have been "
+        "automatically notified** so the user will receive an alert once it is uploaded. "
+        "Do NOT dump, list, or cite unrelated sources ([1], [2], ...) when the answer is "
+        "missing! Only summarize partial details if a source genuinely covers the same topic "
+        "and merely omits one minor detail.\n"
         "6. Write naturally and helpfully using clean Markdown (short paragraphs, bullets, "
         "or tables for fee/schedule data). Bold the direct answer.\n"
         f"7. {answer_language_instruction(state['language'])}"
@@ -1324,6 +1400,7 @@ async def cached_answer(
 ) -> Plan | None:
     if (
         smalltalk.classify(query) is not None
+        or smalltalk.is_datetime_query(query)
         or is_recency_query(query)
         or (uploader_id is None and is_general_chat(query))
     ):

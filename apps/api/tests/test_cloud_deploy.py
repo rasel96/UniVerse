@@ -25,6 +25,7 @@ from app import deps, embedding  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.db import clean_database_url  # noqa: E402
 from app.rag import graph as rag_graph  # noqa: E402
+from app.rag import smalltalk  # noqa: E402
 from app.rag.search import Hit  # noqa: E402
 from app.security import create_file_token  # noqa: E402
 
@@ -91,7 +92,8 @@ def test_file_token_rejected_on_api_routes_and_accepted_for_file_routes() -> Non
     assert user["id"] == uid
 
 
-def test_grade_node_no_rerank_enforces_cosine_floor_for_missing_topics() -> None:
+def test_grade_node_no_rerank_enforces_cosine_floor_for_missing_topics(monkeypatch) -> None:
+    monkeypatch.setattr(rag_graph, "active_embedding_backend", lambda: "fastembed")
     dummy_hit = Hit(
         chunk_id=uuid4(),
         document_id=uuid4(),
@@ -136,6 +138,164 @@ def test_grade_node_no_rerank_enforces_cosine_floor_for_missing_topics() -> None
         )
     )
     assert st_hit["verdict"] == "grounded"
+
+
+def test_grade_node_gemini_no_rerank_rejects_unrelated_baseline_cosine(monkeypatch) -> None:
+    """gemini-embedding-001 produces ~0.58-0.63 cosine even on unrelated notices."""
+    monkeypatch.setattr(rag_graph, "active_embedding_backend", lambda: "gemini")
+    dummy_hit = Hit(
+        chunk_id=uuid4(),
+        document_id=uuid4(),
+        title_en="One-time and Semester Fee Notice",
+        title_bn=None,
+        file_url="fee/original.pdf",
+        file_type="PDF",
+        page_number=1,
+        section_title=None,
+        content="Semester fee payment account details",
+        score=0.01639,
+        dense_score=0.61,
+        reranked=False,
+    )
+
+    st_unrelated = asyncio.run(
+        rag_graph.grade_node(
+            {
+                "route_mode": "standard",
+                "hits": [dummy_hit],
+                "top_score": 0.01639,
+                "dense_top_score": 0.61,
+                "dense_margin": 0.02,
+                "title_matched": False,
+            }
+        )
+    )
+    assert st_unrelated["verdict"] == "no_evidence"
+
+    st_relevant = asyncio.run(
+        rag_graph.grade_node(
+            {
+                "route_mode": "standard",
+                "hits": [dummy_hit],
+                "top_score": 0.032,
+                "dense_top_score": 0.75,
+                "dense_margin": 0.11,
+                "title_matched": False,
+            }
+        )
+    )
+    assert st_relevant["verdict"] == "grounded"
+
+
+def test_live_bst_datetime_short_circuit_and_event_guard() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    fixed_bst = datetime(2026, 11, 28, 22, 35, tzinfo=timezone(timedelta(hours=6)))
+
+    en_ans = smalltalk.reply_datetime("What time is it right now?", "en", now=fixed_bst)
+    assert en_ans is not None
+    assert "10:35 PM" in en_ans
+    assert "Saturday, 28 November 2026" in en_ans
+
+    banglish_ans = smalltalk.reply_datetime("ekhon koita baje?", "banglish", now=fixed_bst)
+    assert banglish_ans is not None
+    assert "10:35 PM" in banglish_ans
+    assert "শনিবার" in banglish_ans
+
+    bn_ans = smalltalk.reply_datetime("আজকে কত তারিখ?", "bn", now=fixed_bst)
+    assert bn_ans is not None
+    assert "২৮ নভেম্বর ২০২৬" in bn_ans
+
+    ask_date_banglish = smalltalk.reply_datetime("Tomi ajker date jano na?", "banglish", now=fixed_bst)
+    assert ask_date_banglish is not None
+    assert "২৮ নভেম্বর ২০২৬" in ask_date_banglish
+
+    # University event timing queries MUST NOT be hijacked by the live clock
+    assert smalltalk.reply_datetime("CSE 301 exam time kobe?", "banglish", now=fixed_bst) is None
+    assert smalltalk.reply_datetime("bus somoy koto?", "banglish", now=fixed_bst) is None
+    assert smalltalk.reply_datetime("Klk 3rd year ar class ase ki", "banglish", now=fixed_bst) is None
+    assert smalltalk.reply_datetime("What is the library closing time today?", "en", now=fixed_bst) is None
+
+
+def test_real_student_banglish_routing_for_fail_recency_and_casual() -> None:
+    # Failing a course / contacting staff MUST go to strict RAG (not general_chat)
+    assert not rag_graph.is_general_chat("Ami fail korle ki hobe")
+    assert not rag_graph.is_general_chat("Ami jodi course a fail kori ki hobe ai bisoy a ki tomar kace info ase")
+    assert not rag_graph.is_general_chat("Kon staf k mdg dibo")
+    # Casual greetings / name memory MUST stay in general_chat (no bogus PDF citations)
+    assert rag_graph.is_general_chat("Hi Kemon aso")
+    assert rag_graph.is_general_chat("Amar nam rasel")
+    # Recency queries (including typos and 'kace' spelling) MUST route to recency
+    assert rag_graph.is_recency_query("i mean tomar kace latest ki info ase")
+    assert rag_graph.is_recency_query("what is the lates update you have")
+    assert rag_graph.is_recency_query("New update")
+
+
+def test_compose_node_injects_current_bst_datetime_into_prompts() -> None:
+    st_chat = asyncio.run(
+        rag_graph.compose_node(
+            {
+                "route_mode": "general_chat",
+                "verdict": "conversational",
+                "language": "en",
+                "query": "Help me write a study plan starting today",
+                "history": [],
+            }
+        )
+    )
+    assert "Bangladesh Standard Time, UTC+6" in st_chat["messages"][0]["content"]
+
+    hit = Hit(
+        chunk_id=uuid4(),
+        document_id=uuid4(),
+        title_en="Midterm Exam Notice",
+        title_bn=None,
+        file_url="exam/original.pdf",
+        file_type="PDF",
+        page_number=1,
+        section_title=None,
+        content="Midterm starts on 15 December 2026.",
+        score=0.9,
+        dense_score=0.85,
+        reranked=True,
+    )
+    st_rag = asyncio.run(
+        rag_graph.compose_node(
+            {
+                "route_mode": "standard",
+                "verdict": "grounded",
+                "language": "en",
+                "query": "When is the midterm exam?",
+                "hits": [hit],
+                "history": [],
+            }
+        )
+    )
+    sys_prompt = st_rag["messages"][0]["content"]
+    assert "Bangladesh Standard Time, UTC+6" in sys_prompt
+    assert rag_graph.NO_EVIDENCE_SENTINEL in sys_prompt
+
+
+def test_detect_llm_no_evidence_catches_sentinel_and_refusals() -> None:
+    assert rag_graph.detect_llm_no_evidence(
+        f"{rag_graph.NO_EVIDENCE_SENTINEL} This policy is not yet in the archive."
+    )
+    # Exact Bengali non-answer phrasing from production screenshot
+    assert rag_graph.detect_llm_no_evidence(
+        'আপনার প্রশ্নের সরাসরি উত্তর হলো: প্রদত্ত সোর্সগুলোতে "কোর্সে ফেল করলে কী হবে" '
+        "— অর্থাৎ ফেল/প্রমোশন/রিটেক সংক্রান্ত কোনো নিয়ম বা নীতিমালা নেই। তাই এ বিষয়ে আমি "
+        "নিশ্চিত কোনো তথ্য দিতে পারছি না।"
+    )
+    assert rag_graph.detect_llm_no_evidence(
+        "The provided sources do not contain any policy about failing or retaking a course."
+    )
+    # Real grounded answer MUST NOT trigger false no_evidence
+    assert not rag_graph.detect_llm_no_evidence(
+        "সিএসই ৩০১ মিডটার্ম পরীক্ষা আগামী ১৫ ডিসেম্বর ২০২৬ সকাল ১০টায় কক্ষ ৩০৫-এ অনুষ্ঠিত হবে [1]।"
+    )
+    assert not rag_graph.detect_llm_no_evidence(
+        "The semester fee is 15,000 BDT payable at Janata Bank Campus Branch [1]."
+    )
 
 
 def test_gemini_embedding_backend_normalizes_1024_dim_vectors(monkeypatch) -> None:

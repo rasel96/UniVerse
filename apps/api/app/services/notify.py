@@ -29,7 +29,8 @@ log = logging.getLogger(__name__)
 
 _COURSE_OR_ACADEMIC_RE = re.compile(
     r"(?:\b[A-Za-z]{2,5}[\s-]?\d{3,4}\b|\b(?:syllabus|lecture|slide|notes?|lab|assignment|"
-    r"midterm|final|exam|thesis|project|curriculum|course|teacher|professor)\b)",
+    r"midterm|final|exam|thesis|project|curriculum|course|class|classes|routine|fail|failed|"
+    r"retake|grade|cgpa|teacher|professor)\b)",
     re.IGNORECASE,
 )
 
@@ -147,11 +148,12 @@ async def route_gap_to_staff(
             )
         recipients.update(r["id"] for r in rows)
     else:
-        # Always include active ADMINs so nothing slips through
-        admin_rows = await pool.fetch(
-            "SELECT id FROM profiles WHERE status = 'ACTIVE' AND role = 'ADMIN'"
+        # Always include active ADMINs and STAFF so central university offices
+        # never miss a student's missing-info request even when scoped to a department
+        admin_staff_rows = await pool.fetch(
+            "SELECT id FROM profiles WHERE status = 'ACTIVE' AND role IN ('ADMIN', 'STAFF')"
         )
-        recipients.update(r["id"] for r in admin_rows)
+        recipients.update(r["id"] for r in admin_staff_rows)
 
     recipients.discard(asker_id)
     if not recipients:

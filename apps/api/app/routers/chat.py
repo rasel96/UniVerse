@@ -532,6 +532,7 @@ async def _run(
     model: str | None = None
     text = ""
     stream_error: str | None = None
+    llm_signaled_no_evidence = False
 
     if plan.verdict == "conversational" and not plan.should_call_llm:
         text = plan.answer or "Hi! Ask me about fees, exams, notices, or campus services."
@@ -543,14 +544,45 @@ async def _run(
             yield "token", {"text": piece}
         await _log_gap(pool, user, payload, plan.language, plan.expanded_query)
     elif plan.should_call_llm and llm.available():
+        sentinel = graph.NO_EVIDENCE_SENTINEL
+        prefix_buf = ""
+        prefix_resolved = plan.verdict not in ("grounded", "weak")
         try:
             async for token, provider_name, model_name in llm.stream(
                 plan.messages, model=selected_model, tier="smart"
             ):
                 provider = provider_name
                 model = model_name
+                if not prefix_resolved:
+                    prefix_buf += token
+                    leading = prefix_buf.lstrip()
+                    if leading.startswith(sentinel):
+                        llm_signaled_no_evidence = True
+                        prefix_resolved = True
+                        remainder = leading[len(sentinel) :].lstrip()
+                        if remainder:
+                            text += remainder
+                            yield "token", {"text": remainder}
+                    elif (leading and not sentinel.startswith(leading)) or (
+                        len(prefix_buf) >= len(sentinel) + 6
+                    ):
+                        prefix_resolved = True
+                        text += prefix_buf
+                        yield "token", {"text": prefix_buf}
+                    continue
                 text += token
                 yield "token", {"text": token}
+            if not prefix_resolved and prefix_buf:
+                leading = prefix_buf.lstrip()
+                if leading.startswith(sentinel):
+                    llm_signaled_no_evidence = True
+                    remainder = leading[len(sentinel) :].lstrip()
+                    if remainder:
+                        text += remainder
+                        yield "token", {"text": remainder}
+                else:
+                    text += prefix_buf
+                    yield "token", {"text": prefix_buf}
         except llm.LLMError as exc:
             stream_error = str(exc) if settings.is_local else "AI provider temporarily unavailable"
             log.warning("answer generation failed (model=%s): %s", selected_model, exc)
@@ -563,7 +595,9 @@ async def _run(
             log.exception("answer stream crashed")
 
         if not text.strip():
-            if plan.verdict == "conversational":
+            if llm_signaled_no_evidence:
+                text = graph.REFUSALS.get(plan.language, graph.REFUSALS["en"])
+            elif plan.verdict == "conversational":
                 text = (
                     "আমি ভালো আছি! বিশ্ববিদ্যালয়ের নোটিশ, পড়াশোনা বা অন্য যেকোনো বিষয়ে কথা বলতে পারেন।"
                     if plan.language in ("bn", "banglish")
@@ -591,7 +625,17 @@ async def _run(
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     verdict = plan.verdict
-    if provider is None and verdict not in ("no_evidence", "conversational"):
+    if (
+        plan.verdict in ("grounded", "weak")
+        and not stream_error
+        and text.strip()
+        and (llm_signaled_no_evidence or graph.detect_llm_no_evidence(text))
+    ):
+        verdict = "no_evidence"
+        plan.verdict = "no_evidence"
+        plan.citations = []
+        await _log_gap(pool, user, payload, plan.language, plan.expanded_query)
+    elif provider is None and verdict not in ("no_evidence", "conversational"):
         verdict = "extractive"
 
     if text.strip():

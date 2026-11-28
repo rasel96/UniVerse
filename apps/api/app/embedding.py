@@ -35,6 +35,7 @@ import math
 import os
 import re
 import threading
+import time
 import unicodedata
 from collections import OrderedDict
 
@@ -197,11 +198,47 @@ def _get_http_client() -> httpx.Client:
     return _http_client
 
 
+def _post_with_retry(
+    client: httpx.Client,
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict,
+    provider: str,
+) -> httpx.Response:
+    """POST with automatic exponential backoff on 429 / 503 transient limits."""
+    delays = (2.0, 5.0, 12.0)
+    resp: httpx.Response | None = None
+    for attempt in range(len(delays) + 1):
+        resp = client.post(url, headers=headers, json=payload)
+        if resp.status_code not in (429, 500, 502, 503, 504):
+            return resp
+        if attempt >= len(delays):
+            break
+        retry_after = resp.headers.get("retry-after", "").strip()
+        wait_s = delays[attempt]
+        if retry_after.isdigit():
+            wait_s = min(30.0, max(1.0, float(retry_after)))
+        log.warning(
+            "%s embedding API returned %s; retrying in %.1fs (%d/%d)",
+            provider,
+            resp.status_code,
+            wait_s,
+            attempt + 1,
+            len(delays),
+        )
+        time.sleep(wait_s)
+    assert resp is not None
+    return resp
+
+
 def _embed_gemini(texts: list[str], *, query: bool) -> list[list[float]]:
     """
     Google Gemini Embedding API (``gemini-embedding-001``, 1024-dim Matryoshka).
     100% free tier on Google AI Studio, ~120-200ms latency, 0 MB local RAM,
     strong multilingual Bengali + English accuracy.
+    Batches 24 chunks per request (stays well under the 30k TPM free-tier ceiling)
+    with automatic 429/503 backoff retry.
     """
     model_id = (settings.gemini_embedding_model or "gemini-embedding-001").strip()
     model_path = model_id if model_id.startswith("models/") else f"models/{model_id}"
@@ -210,8 +247,8 @@ def _embed_gemini(texts: list[str], *, query: bool) -> list[list[float]]:
     client = _get_http_client()
     out: list[list[float]] = []
 
-    for offset in range(0, len(texts), 64):
-        batch = texts[offset : offset + 64]
+    for offset in range(0, len(texts), 24):
+        batch = texts[offset : offset + 24]
         payload = {
             "requests": [
                 {
@@ -223,10 +260,12 @@ def _embed_gemini(texts: list[str], *, query: bool) -> list[list[float]]:
                 for t in batch
             ]
         }
-        resp = client.post(
+        resp = _post_with_retry(
+            client,
             url,
             headers={"x-goog-api-key": settings.gemini_api_key.strip()},
-            json=payload,
+            payload=payload,
+            provider="Gemini",
         )
         if resp.status_code >= 400:
             raise EmbeddingError(
@@ -259,8 +298,8 @@ def _embed_openai_compat(texts: list[str], *, query: bool) -> list[list[float]]:
     client = _get_http_client()
     out: list[list[float]] = []
 
-    for offset in range(0, len(texts), 64):
-        batch = texts[offset : offset + 64]
+    for offset in range(0, len(texts), 32):
+        batch = texts[offset : offset + 32]
         payload: dict = {
             "model": model_id,
             "input": [t[:8000] for t in batch],
@@ -269,10 +308,12 @@ def _embed_openai_compat(texts: list[str], *, query: bool) -> list[list[float]]:
         if "jina" in model_id.lower():
             payload["task"] = "retrieval.query" if query else "retrieval.passage"
 
-        resp = client.post(
+        resp = _post_with_retry(
+            client,
             url,
             headers={"Authorization": f"Bearer {settings.embedding_api_key.strip()}"},
-            json=payload,
+            payload=payload,
+            provider="Embedding",
         )
         if resp.status_code >= 400:
             raise EmbeddingError(

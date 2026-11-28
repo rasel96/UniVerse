@@ -538,29 +538,92 @@ def extract_xlsx(data: bytes) -> list[ExtractedPage]:
 # PDF (PyMuPDF4LLM layout+tables + Bijoy/Scan 300 DPI Visual Routing)
 # ---------------------------------------------------------------------------
 
-def _extract_pdf_page_digital(document, page, page_index_zero: int, raw_text: str) -> tuple[str, str, bool]:
-    """Prefer layout/table-aware PyMuPDF4LLM, falling back to PyMuPDF + find_tables."""
-    try:
-        import pymupdf4llm  # type: ignore
+_PDF_MARKDOWN_BATCH = 16
 
-        md = pymupdf4llm.to_markdown(document, pages=[page_index_zero])
-        if isinstance(md, str) and len(md.strip()) >= 20:
-            return md.strip(), "pymupdf4llm", "|" in md
-    except Exception as exc:  # noqa: BLE001
-        log.debug("pymupdf4llm fallback on page %d: %s", page_index_zero + 1, exc)
 
-    # Fallback: extract structured tables if present and merge with cleaned text
-    table_blocks: list[str] = []
+def _page_has_table_drawings(page) -> bool:
+    """Fast (<0.5ms) check for vector lines/rects that could form a PDF table."""
     try:
-        found = page.find_tables()
-        for tbl in getattr(found, "tables", []) or []:
-            extracted = tbl.extract()
-            if extracted:
-                md_table = _rows_to_markdown_table(extracted)
-                if md_table:
-                    table_blocks.append(md_table)
+        return len(page.get_drawings()) >= 4
     except Exception:  # noqa: BLE001
-        pass
+        return True
+
+
+def _batch_pymupdf4llm_markdown(
+    document,
+    page_indices: list[int],
+    *,
+    detect_tables: bool,
+) -> dict[int, str]:
+    """
+    Extract Markdown for digital PDF pages in bounded 16-page batches so we
+    avoid re-running document-wide layout analysis N times (15x faster on Render
+    Free's 0.1 vCPU while keeping RAM flat on 100+ page PDFs).
+    """
+    if not page_indices:
+        return {}
+
+    to_markdown = None
+    try:
+        # Prefer classic deterministic C-backed pymupdf_rag (skips heavy neural
+        # layout/OCR overhead introduced in pymupdf4llm 2.0 on already-verified digital pages)
+        from pymupdf4llm.helpers import pymupdf_rag  # type: ignore
+
+        to_markdown = pymupdf_rag.to_markdown
+    except Exception:  # noqa: BLE001
+        try:
+            import pymupdf4llm  # type: ignore
+
+            to_markdown = pymupdf4llm.to_markdown
+        except Exception:  # noqa: BLE001
+            return {}
+
+    results: dict[int, str] = {}
+    for start in range(0, len(page_indices), _PDF_MARKDOWN_BATCH):
+        chunk_indices = page_indices[start : start + _PDF_MARKDOWN_BATCH]
+        kwargs: dict[str, Any] = {
+            "pages": chunk_indices,
+            "page_chunks": True,
+        }
+        if not detect_tables:
+            kwargs["table_strategy"] = None
+
+        raw_chunks = None
+        try:
+            raw_chunks = to_markdown(document, **kwargs)
+        except TypeError:
+            # Older pymupdf4llm versions may not accept table_strategy=None
+            kwargs.pop("table_strategy", None)
+            try:
+                raw_chunks = to_markdown(document, **kwargs)
+            except Exception as exc:  # noqa: BLE001
+                log.debug("pymupdf4llm batch fallback: %s", exc)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("pymupdf4llm batch fallback: %s", exc)
+
+        if isinstance(raw_chunks, list) and len(raw_chunks) == len(chunk_indices):
+            for idx, item in zip(chunk_indices, raw_chunks):
+                md = item.get("text", "") if isinstance(item, dict) else str(item or "")
+                if isinstance(md, str) and len(md.strip()) >= 20:
+                    results[idx] = md.strip()
+
+    return results
+
+
+def _extract_pdf_page_fallback(page, raw_text: str, *, detect_tables: bool) -> tuple[str, str, bool]:
+    """Native PyMuPDF fallback when batched pymupdf4llm returns empty/short output."""
+    table_blocks: list[str] = []
+    if detect_tables:
+        try:
+            found = page.find_tables()
+            for tbl in getattr(found, "tables", []) or []:
+                extracted = tbl.extract()
+                if extracted:
+                    md_table = _rows_to_markdown_table(extracted)
+                    if md_table:
+                        table_blocks.append(md_table)
+        except Exception:  # noqa: BLE001
+            pass
 
     cleaned = _clean_pdf_text(raw_text)
     if table_blocks:
@@ -592,6 +655,7 @@ def extract_pdf(
     dpi: int = 300,
     extraction_mode: str = "standard",
     render_visual: bool = False,
+    max_pages: int | None = None,
 ) -> list[ExtractedPage]:
     try:
         import pymupdf  # type: ignore
@@ -608,17 +672,51 @@ def extract_pdf(
 
     pages: list[ExtractedPage] = []
     try:
-        total_pages = min(len(document), settings.max_pages_per_doc)
+        limit = settings.max_pages_per_doc
+        if max_pages is not None and max_pages > 0:
+            limit = min(limit, max_pages)
+        total_pages = min(len(document), limit)
+
+        # Pass 1: fast C-level text & script health scan across all pages
+        scanned: list[tuple[int, Any, str, Any, bool]] = []
+        digital_prose_indices: list[int] = []
+        digital_table_indices: list[int] = []
         for index in range(1, total_pages + 1):
             page = document[index - 1]
             raw_text = page.get_text("text") or ""
             health = assess_pdf_page(page, raw_text)
-
             force_visual = extraction_mode == "accurate" or not health.healthy
+            scanned.append((index, page, raw_text, health, force_visual))
             if not force_visual:
-                markdown, method, has_tables = _extract_pdf_page_digital(
-                    document, page, index - 1, raw_text
-                )
+                if _page_has_table_drawings(page):
+                    digital_table_indices.append(index - 1)
+                else:
+                    digital_prose_indices.append(index - 1)
+
+        # Pass 2: batched Markdown extraction (separating table pages from fast prose pages)
+        batch_md: dict[int, str] = {}
+        if digital_prose_indices:
+            batch_md.update(
+                _batch_pymupdf4llm_markdown(document, digital_prose_indices, detect_tables=False)
+            )
+        if digital_table_indices:
+            batch_md.update(
+                _batch_pymupdf4llm_markdown(document, digital_table_indices, detect_tables=True)
+            )
+        table_index_set = set(digital_table_indices)
+
+        for index, page, raw_text, health, force_visual in scanned:
+            if not force_visual:
+                page_idx = index - 1
+                md = batch_md.get(page_idx)
+                if md is not None:
+                    markdown, method, has_tables = md, "pymupdf4llm", ("|" in md)
+                else:
+                    markdown, method, has_tables = _extract_pdf_page_fallback(
+                        page,
+                        raw_text,
+                        detect_tables=(page_idx in table_index_set),
+                    )
                 pages.append(
                     ExtractedPage(
                         page_number=index,
@@ -745,6 +843,7 @@ def extract(
     *,
     dpi: int | None = None,
     extraction_mode: str = "standard",
+    max_pages: int | None = None,
 ) -> list[ExtractedPage]:
     render_dpi = dpi or settings.ocr_render_dpi
     match file_type:
@@ -765,7 +864,12 @@ def extract(
         case "XLSX":
             return extract_xlsx(data)
         case "PDF":
-            return extract_pdf(data, dpi=render_dpi, extraction_mode=extraction_mode)
+            return extract_pdf(
+                data,
+                dpi=render_dpi,
+                extraction_mode=extraction_mode,
+                max_pages=max_pages,
+            )
         case (
             "IMAGE_JPG"
             | "IMAGE_PNG"

@@ -325,3 +325,58 @@ def test_gemini_embedding_backend_normalizes_1024_dim_vectors(monkeypatch) -> No
     # L2 normalized
     norm_sq = sum(v * v for v in vecs[0])
     assert abs(norm_sq - 1.0) < 1e-5
+
+
+def test_extract_pdf_max_pages_and_batched_table_prose_extraction() -> None:
+    import pymupdf
+
+    from app.ingestion.extract import extract_pdf
+
+    doc = pymupdf.open()
+    try:
+        for i in range(1, 5):
+            page = doc.new_page()
+            page.insert_text(
+                (72, 72),
+                f"University Notice Page {i}\nDepartment of Computer Science and Engineering.",
+            )
+            if i == 3:
+                for y in (120, 150, 180, 210):
+                    page.draw_line((60, y), (400, y))
+                for x in (60, 200, 400):
+                    page.draw_line((x, 120), (x, 210))
+                page.insert_text((70, 140), "Item")
+                page.insert_text((210, 140), "Fee")
+                page.insert_text((70, 170), "Hall Fee")
+                page.insert_text((210, 170), "5000 BDT")
+        pdf_bytes = doc.tobytes()
+    finally:
+        doc.close()
+
+    # Pre-upload analyzer path: max_pages=1 only parses page 1
+    preview = extract_pdf(pdf_bytes, max_pages=1)
+    assert len(preview) == 1
+    assert preview[0].page_number == 1
+    assert "Page 1" in preview[0].markdown
+
+    # Full batched extraction: preserves all 4 page numbers + Markdown table on page 3
+    full = extract_pdf(pdf_bytes)
+    assert [p.page_number for p in full] == [1, 2, 3, 4]
+    assert "Page 1" in full[0].markdown
+    assert "Page 4" in full[3].markdown
+    assert "Hall Fee" in full[2].markdown
+    assert "5000 BDT" in full[2].markdown
+    assert full[2].has_tables
+
+
+def test_pipeline_embed_batch_size_scales_for_cloud_api(monkeypatch) -> None:
+    from app.ingestion import pipeline
+
+    monkeypatch.setattr(pipeline, "embedding_backend", lambda: "gemini")
+    assert pipeline._embed_batch_size() == 24
+
+    monkeypatch.setattr(pipeline, "embedding_backend", lambda: "openai_compat")
+    assert pipeline._embed_batch_size() == 24
+
+    monkeypatch.setattr(pipeline, "embedding_backend", lambda: "fastembed")
+    assert pipeline._embed_batch_size() == 4

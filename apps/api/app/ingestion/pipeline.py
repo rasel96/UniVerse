@@ -54,8 +54,19 @@ from app.storage import StorageError, storage
 log = logging.getLogger(__name__)
 
 EMBED_BATCH = 4
+EMBED_BATCH_API = 24
 MAX_JOB_ATTEMPTS = 3
 _poll_wakeup = asyncio.Event()
+
+
+def _embed_batch_size() -> int:
+    """Use 24-chunk HTTP batches for cloud API embeddings; keep 4 for local CPU."""
+    try:
+        if embedding_backend() in ("gemini", "openai_compat"):
+            return EMBED_BATCH_API
+    except Exception:  # noqa: BLE001
+        pass
+    return EMBED_BATCH
 
 
 # ---------------------------------------------------------------------------
@@ -480,10 +491,11 @@ async def process_document(
 
         # --- Batch embed (off event loop, yielding between batches for chat P-008) ---
         await _stage(pool, job_id, "embed", 66)
+        batch_size = _embed_batch_size()
         vectors: list[list[float]] = []
-        for offset in range(0, len(chunks), EMBED_BATCH):
-            batch = [c.markdown for c in chunks[offset : offset + EMBED_BATCH]]
-            vectors.extend(await aembed_texts(batch, batch_size=EMBED_BATCH))
+        for offset in range(0, len(chunks), batch_size):
+            batch = [c.markdown for c in chunks[offset : offset + batch_size]]
+            vectors.extend(await aembed_texts(batch, batch_size=batch_size))
             progress = 66 + int(24 * min(1.0, (offset + len(batch)) / len(chunks)))
             await _stage(pool, job_id, "embed", progress)
             await asyncio.sleep(0)

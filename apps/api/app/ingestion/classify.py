@@ -259,7 +259,12 @@ async def analyze_document_bytes(
 
     try:
         pages = await asyncio.to_thread(
-            extract, data, sniffed.file_type, dpi=150, extraction_mode="standard"
+            extract,
+            data,
+            sniffed.file_type,
+            dpi=150,
+            extraction_mode="standard",
+            max_pages=1,
         )
         if pages:
             first = pages[0]

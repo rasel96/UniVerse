@@ -160,12 +160,32 @@ _RECENCY_RE = re.compile(
     r"\b(?:new|latest|lates|recent)\s+(?:kono\s+)?(?:updates?|notices?|info|information|docs?|documents?)\b|"
     r"\bwhat(?:'s|s|\s+is|\s+are)\s+(?:the\s+)?(?:latest|lates|new|newest|recent|available|uploaded|here)\b|"
     r"\bwhat\s+(?:kind\s+of\s+|types?\s+of\s+)?(?:things?|stuff|items?|docs?|documents?|files?|notices?|circulars?|updates?|info|information|data|records?)?\s*(?:do\s+you\s+have|you\s+have|have\s+you\s+got|are\s+available|is\s+available|is\s+in\s+(?:the\s+|your\s+)?(?:library|archive|database|system)|are\s+in\s+(?:the\s+|your\s+)?(?:library|archive|database|system))\b|"
-    r"\b(?:show|list|give|tell)\s+(?:me\s+)?(?:what\s+you\s+have|everything\s+you\s+have|(?:the\s+|all\s+)?(?:latest|recent|new|available|uploaded)?\s*(?:notices?|updates?|documents?|docs?|files?|circulars?|uploads?|things?|items?|stuff))\b|"
+    r"\b(?:show|list|give|tell|summari[sz]e)\s+(?:me\s+)?(?:what\s+you\s+have|everything\s+you\s+have|(?:the\s+|all\s+)?(?:latest|recent|new|available|uploaded)?\s*(?:notices?|updates?|documents?|docs?|files?|circulars?|uploads?|things?|items?|stuff))\b|"
     r"\bany(?:thing)?\s+(?:new|latest|recent|updates?)\b|"
     r"\b(?:notun|latest|lates)\s+(?:ki(?:\s+ki)?|kon|kono)\b|"
     r"\b(?:ki\s*ki|kiki|ki)\s+(?:notice|update|document|file|info|jinish|ache|ase)\b|"
     r"\btomar\s+(?:kache|kace|kase)\s+(?:latest\s+|new\s+|notun\s+)?ki\b|"
-    r"সর্বশেষ|সাম্প্রতিক|নতুন\s*(?:কী|কি)|কী\s*কী\s*(?:আছে|ডকুমেন্ট|নোটিশ|তথ্য|ফাইল)|তোমার\s+কাছে\s*(?:কী|কি))",
+    r"\bupload\s+kora\s+(?:documents?|docs?|files?|notices?|notes?|sob|gula|gulo)\b|"
+    r"সর্বশেষ|সাম্প্রতিক|নতুন\s*(?:কী|কি)|কী\s*কী\s*(?:আছে|ডকুমেন্ট|নোটিশ|তথ্য|ফাইল)|তোমার\s+কাছে\s*(?:কী|কি)|আপলোড\s*করা\s*(?:ডকুমেন্ট|ফাইল|নোট))",
+    re.IGNORECASE,
+)
+
+# Overview / summary queries when chat is explicitly scoped to a Teacher/Staff uploader
+_UPLOADER_OVERVIEW_RE = re.compile(
+    r"(?:\b(?:upload|uploads|uploaded|document|documents|doc|docs|file|files|note|notes|"
+    r"slide|slides|pdf|summary|summari[sz]e|overview|details?|bistarito|explain|list|show|"
+    r"describe|tell\s+me\s+about|what(?:'s|s|\s+is|\s+are|\s+did)|everything|all\s+of|"
+    r"ki\s+jani|ki\s+jano|ki\s+ase|ki\s+ache|ki\s+niye|ki\s+likha|ki\s+bola|ki\s+kora|"
+    r"ei\s+upload|ai\s+upload|etar|eita|eta|sob|shob)\b|"
+    r"আপলোড|ডকুমেন্ট|ফাইল|সারাংশ|বিস্তারিত|কী\s*আছে|কি\s*আছে|কী\s*নিয়ে|কি\s*নিয়ে|সব\s*তথ্য)",
+    re.IGNORECASE,
+)
+
+# Specific policy/factoid topics that should NOT bypass retrieval even under an uploader scope
+_UPLOADER_SPECIFIC_FACTOID_RE = re.compile(
+    r"\b(?:fee|fees|tuition|fine|waiver|scholarship|bus|transport|library|hostel|hall|"
+    r"wifi|wi-fi|password|fail|failed|failing|retake|backlog|supplementary|transcript|"
+    r"certificate|id\s*card|medical\s+leave|holiday|eid|room\s+number|bank\s+account)\b",
     re.IGNORECASE,
 )
 
@@ -448,6 +468,23 @@ def is_recency_query(query: str) -> bool:
     return bool(_RECENCY_RE.search(q))
 
 
+def is_uploader_overview_query(query: str, *, has_uploader_scope: bool) -> bool:
+    """
+    True when chat is explicitly scoped to one Teacher/Staff member's uploads
+    and the user asks for an overview, summary, or explanation of what they uploaded
+    (e.g. 'Dr. Farhana mam ar upload kora documents ar summary amake deo',
+    'Ai upload niye ki jani tomi').
+    """
+    if not has_uploader_scope:
+        return False
+    q = query.strip()
+    if not q or _COURSE_CODE_RE.search(q):
+        return False
+    if _UPLOADER_SPECIFIC_FACTOID_RE.search(q):
+        return False
+    return bool(_UPLOADER_OVERVIEW_RE.search(q))
+
+
 # ---------------------------------------------------------------------------
 # State & Plan
 # ---------------------------------------------------------------------------
@@ -693,6 +730,8 @@ async def detect_node(state: AgentState) -> AgentState:
         state["route_mode"] = "followup_transform"
         if req_lang in ("bn", "en", "banglish"):
             state["language"] = req_lang
+    elif is_uploader_overview_query(query, has_uploader_scope=bool(state.get("uploader_id"))):
+        state["route_mode"] = "uploader_overview"
     elif is_recency_query(query):
         state["route_mode"] = "recency"
     elif is_general_chat(
@@ -846,8 +885,8 @@ async def retrieve_node(state: AgentState) -> AgentState:
         )
         return state
 
-    # --- Fast Path 2: Recency / latest updates & archive overview -----------
-    if route_mode == "recency":
+    # --- Fast Path 2: Recency / latest updates & Uploader Overview ----------
+    if route_mode in ("recency", "uploader_overview"):
         hits = await fetch_recent_hits(
             category_ids=state.get("category_ids") or [],
             department_id=state.get("department_id"),
@@ -856,6 +895,21 @@ async def retrieve_node(state: AgentState) -> AgentState:
             uploader_id=state.get("uploader_id"),
             limit=max(settings.final_context_chunks, 8),
         )
+        # When summarizing a specific Teacher/Staff member's uploads (1-3 docs),
+        # expand their documents so the summary covers abstract, methods & key points
+        # instead of only page-1 title chunks!
+        if route_mode == "uploader_overview" and hits:
+            doc_ids = list(dict.fromkeys(h.document_id for h in hits))
+            if len(doc_ids) <= 3:
+                per_doc = 6 if len(doc_ids) == 1 else 3
+                expanded_hits: list[Hit] = []
+                for did in doc_ids:
+                    doc_chunks = await fetch_document_chunks(did, max_chunks=per_doc)
+                    if doc_chunks:
+                        expanded_hits.extend(doc_chunks)
+                if expanded_hits:
+                    hits = expanded_hits
+
         grouped, citations = group_hits_by_page(hits)
         state["hits"] = hits
         state["grouped_sources"] = grouped
@@ -864,7 +918,7 @@ async def retrieve_node(state: AgentState) -> AgentState:
         state["dense_margin"] = 1.0 if hits else 0.0
         state["dense_top_score"] = 1.0 if hits else 0.0
         state["title_matched"] = bool(hits)
-        log.info("recency_overview: fetched %d latest docs (0ms embed)", len(hits))
+        log.info("%s: fetched %d chunks -> %d citations (0ms embed)", route_mode, len(hits), len(citations))
         return state
 
     # --- Standard Hybrid Retrieval + Single-Pass Embedding ------------------
@@ -1024,7 +1078,7 @@ async def grade_node(state: AgentState) -> AgentState:
         state["verdict"] = "grounded" if (hits or _substantive_history(state.get("history") or [])) else "no_evidence"
         return state
 
-    if route_mode == "recency":
+    if route_mode in ("recency", "uploader_overview"):
         state["verdict"] = "grounded" if hits else "no_evidence"
         return state
 
@@ -1147,7 +1201,16 @@ async def compose_node(state: AgentState) -> AgentState:
         state["citations"] = citations
 
     extra_guidance = ""
-    if route_mode == "recency":
+    if route_mode == "uploader_overview":
+        extra_guidance = (
+            "\nThe user has explicitly scoped this chat to a specific Teacher or Staff member's "
+            "uploaded documents and is asking for a summary, overview, or explanation of what they "
+            "uploaded. Provide a clear, well-structured summary of EVERY document represented in the "
+            "numbered sources below — covering its title, main topic/purpose, key details or sections, "
+            "and dates (if stated), citing each fact accurately with [1], [2], etc. "
+            "Do NOT emit [[NO_EVIDENCE]] unless the sources are genuinely empty."
+        )
+    elif route_mode == "recency":
         extra_guidance = (
             "\nThe user is asking what latest updates, notices, or documents are available in the archive. "
             "The numbered sources below are already ordered by most recently uploaded first. "

@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 
 import { ModalDialog } from "@/components/ui/dialog";
+import { MobileNavMenu } from "@/components/ui/mobile-nav-menu";
 import { AuroraBackdrop } from "@/components/ui/motion";
 import { CampusHeaderActions } from "@/components/ui/notification-bell";
 import { useToast } from "@/components/ui/providers";
@@ -419,56 +420,67 @@ function MessagesContent() {
       <AuroraBackdrop subtle />
 
       {/* Compact Top Bar */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--background)]/92 px-4 py-2.5 backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
+      <header className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--background)]/92 px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4">
+        <div className="flex shrink-0 items-center gap-2.5">
           <Link href="/chat" className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-            <span className="btn-primary grid size-7 place-items-center rounded-lg text-white">
+            <span className="btn-primary grid size-7 shrink-0 place-items-center rounded-lg text-white">
               <BookOpen className="size-3.5" aria-hidden="true" />
             </span>
             <span className="font-display text-base font-semibold tracking-tight text-[var(--foreground)]">
               UnVerse<span className="text-[var(--accent-bright)]">.</span>
             </span>
           </Link>
-          <span className="hidden items-center gap-1.5 rounded-full border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--gold)] sm:inline-flex">
-            <MessageCircle className="size-3" />
+          <span className="hidden items-center gap-1.5 rounded-full border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--gold)] md:inline-flex">
+            <MessageCircle className="size-3" aria-hidden="true" />
             Direct Messages
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <nav
+          aria-label="Primary"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2"
+        >
           <Link
             href="/chat"
-            className="inline-flex items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--accent)]/40 hover:bg-[var(--wash)]"
+            className="hidden shrink-0 items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--accent)]/40 hover:bg-[var(--wash)] sm:inline-flex"
           >
-            <MessageSquareText className="size-3.5 text-[var(--accent)]" />
-            <span className="hidden sm:inline">Ask Agent</span>
+            <MessageSquareText className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
+            <span className="hidden lg:inline">Ask Agent</span>
           </Link>
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--accent)]/40 hover:bg-[var(--wash)]"
+            className="hidden shrink-0 items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--accent)]/40 hover:bg-[var(--wash)] sm:inline-flex"
           >
-            <LayoutDashboard className="size-3.5 text-[var(--accent)]" />
-            <span className="hidden sm:inline">Library</span>
+            <LayoutDashboard className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
+            <span className="hidden lg:inline">Library</span>
           </Link>
           <Link
             href="/directory"
-            className="inline-flex items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--accent)]/40 hover:bg-[var(--wash)]"
+            className="hidden shrink-0 items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--accent)]/40 hover:bg-[var(--wash)] sm:inline-flex"
           >
-            <Users className="size-3.5 text-[var(--accent)]" />
-            <span className="hidden md:inline">Faculty &amp; Staff</span>
+            <Users className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
+            <span className="hidden lg:inline">Faculty &amp; Staff</span>
           </Link>
           {user.role === "ADMIN" ? (
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--ochre)]/40 hover:bg-[var(--wash)]"
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--ochre)]/40 hover:bg-[var(--wash)] sm:inline-flex"
             >
-              <Shield className="size-3.5 text-[var(--ochre)]" />
-              <span className="hidden md:inline">Admin</span>
+              <Shield className="size-3.5 text-[var(--ochre)]" aria-hidden="true" />
+              <span className="hidden lg:inline">Admin</span>
             </Link>
           ) : null}
           <CampusHeaderActions showDirectory={false} showMessages={false} />
-          <ThemeToggle />
-        </div>
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
+          <MobileNavMenu
+            showChat
+            showDirectory
+            showLibrary
+            isAdmin={user.role === "ADMIN"}
+          />
+        </nav>
       </header>
 
       {/* Main 2-Pane Split */}

@@ -75,9 +75,11 @@ function KindIcon({ kind }: { kind: NotificationKind }) {
 export function CampusHeaderActions({
   showDirectory = true,
   showMessages = true,
+  compactOnMobile = false,
 }: {
   showDirectory?: boolean;
   showMessages?: boolean;
+  compactOnMobile?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -189,7 +191,9 @@ export function CampusHeaderActions({
         <Link
           href="/directory"
           title="Faculty & Staff Directory"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+          className={`${
+            compactOnMobile ? "hidden sm:inline-flex" : "inline-flex"
+          } shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]`}
         >
           <Users className="size-3.5 text-[var(--rose)]" aria-hidden="true" />
           <span className="hidden lg:inline">Faculty &amp; Staff</span>
@@ -200,7 +204,8 @@ export function CampusHeaderActions({
         <Link
           href="/messages"
           title="Direct Messages"
-          className="relative inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+          aria-label="Direct Messages"
+          className="relative inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)] sm:px-2.5"
         >
           <MessageCircle className="size-3.5 text-[var(--gold)]" aria-hidden="true" />
           <span className="hidden lg:inline">Messages</span>

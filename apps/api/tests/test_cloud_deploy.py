@@ -380,3 +380,33 @@ def test_pipeline_embed_batch_size_scales_for_cloud_api(monkeypatch) -> None:
 
     monkeypatch.setattr(pipeline, "embedding_backend", lambda: "fastembed")
     assert pipeline._embed_batch_size() == 4
+
+
+def test_uploader_scoped_overview_routing_for_summary_queries() -> None:
+    # Real user queries when scoped to Dr. Farhana Rahman's uploads
+    assert rag_graph.is_uploader_overview_query(
+        "Dr. Farhana mam ar upload kora documents ar summary amake deo",
+        has_uploader_scope=True,
+    )
+    assert rag_graph.is_uploader_overview_query(
+        "Ai upload niye ki jani tomi",
+        has_uploader_scope=True,
+    )
+    assert rag_graph.is_uploader_overview_query(
+        "What documents did she upload?",
+        has_uploader_scope=True,
+    )
+    # Must NOT hijack specific missing policy questions even with uploader scope
+    assert not rag_graph.is_uploader_overview_query(
+        "Ami jodi course a fail kori ki hobe?",
+        has_uploader_scope=True,
+    )
+    assert not rag_graph.is_uploader_overview_query(
+        "What is the hostel WiFi password?",
+        has_uploader_scope=True,
+    )
+    # Without uploader scope, must not fire uploader_overview
+    assert not rag_graph.is_uploader_overview_query(
+        "Ai upload niye ki jani tomi",
+        has_uploader_scope=False,
+    )

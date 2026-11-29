@@ -39,6 +39,7 @@ import {
 import { CitationDrawer } from "@/components/chat/citation-drawer";
 import { MarkdownRich } from "@/components/chat/markdown-rich";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { MobileNavMenu } from "@/components/ui/mobile-nav-menu";
 import { AuroraBackdrop, SpotlightCard } from "@/components/ui/motion";
 import { CampusHeaderActions } from "@/components/ui/notification-bell";
 import { useToast } from "@/components/ui/providers";
@@ -570,14 +571,15 @@ function ChatContent() {
     <main className="relative flex h-dvh flex-col overflow-hidden bg-[var(--background)]">
       <AuroraBackdrop subtle />
       {/* Top Bar — Vampire Black with subtle burgundy divider (Spec §7) */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--background)]/92 px-4 py-2.5 backdrop-blur-md">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--background)]/92 px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <button
+            type="button"
             onClick={() => setHistoryOpen((o) => !o)}
             aria-label="Toggle history"
-            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--muted)] lg:hidden"
+            className="grid size-8 shrink-0 place-items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] lg:hidden"
           >
-            <History className="size-4" />
+            <History className="size-4" aria-hidden="true" />
           </button>
           <Link
             href="/chat"
@@ -589,14 +591,14 @@ function ChatContent() {
             title="New inquiry (UnVerse Chat)"
             className="flex shrink-0 items-center gap-2 whitespace-nowrap"
           >
-            <span className="btn-primary grid size-7 place-items-center rounded-lg text-white">
+            <span className="btn-primary grid size-7 shrink-0 place-items-center rounded-lg text-white">
               <BookOpen className="size-3.5" aria-hidden="true" />
             </span>
             <span className="font-display text-base font-semibold tracking-tight text-[var(--foreground)]">
               UnVerse<span className="text-[var(--accent-bright)]">.</span>
             </span>
           </Link>
-          <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--panel)] px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-[var(--gold)] sm:inline-flex">
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--panel)] px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-[var(--gold)] md:inline-flex">
             <Sparkles className="size-3" aria-hidden="true" />
             {activeModelSpec?.short_label ?? selectedModel}
           </span>
@@ -606,12 +608,14 @@ function ChatContent() {
           aria-label="Primary"
           className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2"
         >
-          <CampusHeaderActions showDirectory showMessages />
-          <ThemeToggle />
+          <CampusHeaderActions showDirectory showMessages compactOnMobile />
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
           <Link
             href="/dashboard"
             title="Library & Upload"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+            className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)] sm:inline-flex"
           >
             <LayoutDashboard className="size-3.5 text-[var(--gold)]" aria-hidden="true" />
             <span className="hidden lg:inline">Library &amp; Upload</span>
@@ -620,7 +624,7 @@ function ChatContent() {
             <Link
               href="/admin"
               title="Admin Console"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)]"
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--popover)] sm:inline-flex"
             >
               <Shield className="size-3.5 text-[var(--accent-bright)]" aria-hidden="true" />
               <span className="hidden lg:inline">Admin</span>
@@ -631,11 +635,17 @@ function ChatContent() {
             onClick={() => void signOut()}
             title="Sign out"
             aria-label="Sign out"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--muted)] transition hover:bg-[var(--popover)] hover:text-[var(--foreground)]"
+            className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--muted)] transition hover:bg-[var(--popover)] hover:text-[var(--foreground)] sm:inline-flex"
           >
             <LogOut className="size-3.5" aria-hidden="true" />
             <span className="hidden xl:inline">Sign out</span>
           </button>
+          <MobileNavMenu
+            showDirectory
+            showLibrary
+            isAdmin={user.role === "ADMIN"}
+            onSignOut={() => void signOut()}
+          />
         </nav>
       </header>
 

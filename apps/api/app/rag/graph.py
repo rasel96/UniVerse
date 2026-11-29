@@ -49,6 +49,7 @@ from app.rag.search import (
     fetch_hits_by_doc_pages,
     fetch_recent_hits,
     hybrid_search,
+    resolve_mentioned_uploader,
 )
 
 log = logging.getLogger(__name__)
@@ -173,7 +174,7 @@ _RECENCY_RE = re.compile(
 # Overview / summary queries when chat is explicitly scoped to a Teacher/Staff uploader
 _UPLOADER_OVERVIEW_RE = re.compile(
     r"(?:\b(?:upload|uploads|uploaded|document|documents|doc|docs|file|files|note|notes|"
-    r"slide|slides|pdf|summary|summari[sz]e|overview|details?|bistarito|explain|list|show|"
+    r"slide|slides|pdf|summary|summarry|summari[sz]e|overview|details?|bistarito|explain|list|show|"
     r"describe|tell\s+me\s+about|what(?:'s|s|\s+is|\s+are|\s+did)|everything|all\s+of|"
     r"ki\s+jani|ki\s+jano|ki\s+ase|ki\s+ache|ki\s+niye|ki\s+likha|ki\s+bola|ki\s+kora|"
     r"ei\s+upload|ai\s+upload|etar|eita|eta|sob|shob)\b|"
@@ -503,6 +504,8 @@ class AgentState(TypedDict, total=False):
     category_ids: list[UUID]
     department_id: UUID | None
     uploader_id: UUID | None
+    uploader_name: str | None
+    missing_uploader_name: str | None
     document_kinds: list[str]
     include_community: bool
     expanded_query: str | None
@@ -710,6 +713,25 @@ async def detect_node(state: AgentState) -> AgentState:
         or any(m.get("role") == "assistant" for m in sub_hist)
     )
 
+    # Auto-detect when an unscoped query names an uploader (e.g. "Dr. Farhana
+    # upload summary" or "Mr. Rahim upload summarry") so we filter strictly to
+    # that person's uploads instead of mixing in everyone else's files.
+    state["missing_uploader_name"] = None
+    if not state.get("uploader_id"):
+        try:
+            matched_id, matched_name, unmatched_name = await resolve_mentioned_uploader(query)
+        except Exception as exc:  # noqa: BLE001 - safe fallback when pool unavailable in unit tests
+            log.debug("uploader name resolution skipped: %s", exc)
+            matched_id, matched_name, unmatched_name = None, None, None
+        if matched_id is not None:
+            state["uploader_id"] = matched_id
+            state["uploader_name"] = matched_name
+        elif unmatched_name is not None:
+            state["missing_uploader_name"] = unmatched_name
+            state["selected_prior_doc_id"] = None
+            state["route_mode"] = "uploader_missing"
+            return state
+
     has_scope_filters = bool(
         (state.get("category_ids") or [])
         or state.get("department_id")
@@ -822,8 +844,8 @@ async def expand_node(state: AgentState) -> AgentState:
 async def retrieve_node(state: AgentState) -> AgentState:
     route_mode = state.get("route_mode", "standard")
 
-    # --- Fast Path 0: Natural general / casual chat (0ms search, no gap) ----
-    if route_mode == "general_chat":
+    # --- Fast Path 0: Natural general / casual chat OR unknown named uploader ----
+    if route_mode in ("general_chat", "uploader_missing"):
         state["hits"] = []
         state["grouped_sources"] = []
         state["citations"] = []
@@ -831,7 +853,7 @@ async def retrieve_node(state: AgentState) -> AgentState:
         state["dense_margin"] = 0.0
         state["dense_top_score"] = 0.0
         state["title_matched"] = False
-        log.info("general_chat: direct conversational LLM route (0ms search)")
+        log.info("%s: skipped search (0ms)", route_mode)
         return state
 
     # --- Fast Path 1a: User selected a specific prior document (#1, title match) ---
@@ -1074,6 +1096,10 @@ async def grade_node(state: AgentState) -> AgentState:
         state["verdict"] = "conversational"
         return state
 
+    if route_mode == "uploader_missing":
+        state["verdict"] = "no_evidence"
+        return state
+
     if route_mode in ("followup_transform", "followup_single_doc"):
         state["verdict"] = "grounded" if (hits or _substantive_history(state.get("history") or [])) else "no_evidence"
         return state
@@ -1147,7 +1173,26 @@ async def grade_node(state: AgentState) -> AgentState:
 
 
 async def refuse_node(state: AgentState) -> AgentState:
-    state["refusal"] = REFUSALS.get(state["language"], REFUSALS["en"])
+    named_uploader = state.get("missing_uploader_name") or (
+        state.get("uploader_name") if state.get("route_mode") == "uploader_overview" else None
+    )
+    if named_uploader:
+        if state.get("language") in ("bn", "banglish"):
+            state["refusal"] = (
+                f"আর্কাইভে **{named_uploader}**-এর আপলোড করা কোনো অনুমোদিত ডকুমেন্ট এখনো "
+                "পাওয়া যায়নি। বিষয়টি স্বয়ংক্রিয়ভাবে **অ্যাডমিন ও সংশ্লিষ্ট স্টাফদের** কাছে "
+                "নোটিফিকেশন হিসেবে পাঠানো হয়েছে — ডকুমেন্টটি আপলোড হলেই আপনি সাথে সাথে "
+                "নোটিফিকেশন পাবেন।"
+            )
+        else:
+            state["refusal"] = (
+                f"I couldn't find any approved documents uploaded by **{named_uploader}** "
+                "in the university archive yet. I've automatically notified **University "
+                "Staff & Administrators** — you'll get a bell notification as soon as it "
+                "is uploaded."
+            )
+    else:
+        state["refusal"] = REFUSALS.get(state["language"], REFUSALS["en"])
     state["messages"] = []
     # Never show contradictory "Verified Sources" cards beneath a refusal!
     state["citations"] = []
@@ -1253,6 +1298,8 @@ async def compose_node(state: AgentState) -> AgentState:
             else f"Official ({hit.uploader_role or 'University'})"
         )
         meta_parts = [f"page {hit.page_number}", f"Authority: {authority}"]
+        if hit.uploader_name:
+            meta_parts.append(f"Uploaded by: {hit.uploader_name}")
         if hit.effective_from:
             meta_parts.append(f"Effective: {hit.effective_from}")
         if hit.document_kind and hit.document_kind != "OTHER":

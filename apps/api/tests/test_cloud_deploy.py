@@ -410,3 +410,88 @@ def test_uploader_scoped_overview_routing_for_summary_queries() -> None:
         "Ai upload niye ki jani tomi",
         has_uploader_scope=False,
     )
+
+
+def test_match_uploader_in_profiles_and_named_refusal() -> None:
+    from app.rag.search import match_uploader_in_profiles
+
+    farhana_id = uuid4()
+    kamal_id = uuid4()
+    profiles = [
+        {"id": farhana_id, "full_name": "Dr. Farhana Rahman", "role": "TEACHER"},
+        {"id": kamal_id, "full_name": "Md. Kamal Hossain", "role": "STAFF"},
+    ]
+
+    # Matches real teacher by name in unscoped query
+    uid, name, unmatched = match_uploader_in_profiles(
+        "Dr. Farhana mam ar upload kora documents ar summary amake deo", profiles
+    )
+    assert uid == farhana_id
+    assert name == "Dr. Farhana Rahman"
+    assert unmatched is None
+
+    # Matches staff by first name + sir
+    uid2, name2, unmatched2 = match_uploader_in_profiles(
+        "Kamal sir ki upload korse?", profiles
+    )
+    assert uid2 == kamal_id
+    assert name2 == "Md. Kamal Hossain"
+    assert unmatched2 is None
+
+    # Unknown person ("Mr. Rahim upload summarry") returns unmatched="Mr. Rahim"
+    uid3, name3, unmatched3 = match_uploader_in_profiles(
+        "mr. Rahim upload summarry", profiles
+    )
+    assert uid3 is None
+    assert name3 is None
+    assert unmatched3 == "mr. Rahim"
+
+    # Normal university fee query does NOT misfire
+    assert match_uploader_in_profiles("semester fee bank account koto?", profiles) == (
+        None,
+        None,
+        None,
+    )
+
+    # Named refusal includes exact person's name
+    st = asyncio.run(
+        rag_graph.refuse_node(
+            {
+                "language": "en",
+                "route_mode": "uploader_missing",
+                "missing_uploader_name": "Mr. Rahim",
+            }
+        )
+    )
+    assert "Mr. Rahim" in (st["refusal"] or "")
+    assert st["citations"] == []
+
+    # compose_node includes "Uploaded by:" in source block metadata
+    hit = Hit(
+        chunk_id=uuid4(),
+        document_id=uuid4(),
+        title_en="HAM10000 Project Proposal",
+        title_bn=None,
+        file_url="ham/original.pdf",
+        file_type="PDF",
+        page_number=1,
+        section_title=None,
+        content="Digital image processing filters on HAM10000.",
+        score=1.0,
+        dense_score=1.0,
+        uploader_role="TEACHER",
+        uploader_name="Dr. Farhana Rahman",
+    )
+    st_comp = asyncio.run(
+        rag_graph.compose_node(
+            {
+                "route_mode": "uploader_overview",
+                "verdict": "grounded",
+                "language": "en",
+                "query": "Dr. Farhana upload summary",
+                "hits": [hit],
+                "history": [],
+            }
+        )
+    )
+    assert "Uploaded by: Dr. Farhana Rahman" in st_comp["messages"][0]["content"]

@@ -9,8 +9,10 @@ fused with RRF inside SQL, returning ``effective_from``, ``document_kind``,
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import UUID
 
 import asyncpg
@@ -43,6 +45,7 @@ class Hit:
     document_kind: str | None = None
     trust_level: str | None = None
     uploader_role: str | None = None
+    uploader_name: str | None = None
 
     def citation(self, index: int) -> dict:
         return {
@@ -101,9 +104,10 @@ async def search_once(
 
     rows = await pool.fetch(
         """
-        SELECT chunk_id, document_id, title_en, title_bn, file_url, file_type,
-               page_number, section_title, content_markdown, rrf_score, dense_score,
-               effective_from, document_kind, trust_level, uploader_role
+        SELECT h.chunk_id, h.document_id, h.title_en, h.title_bn, h.file_url, h.file_type,
+               h.page_number, h.section_title, h.content_markdown, h.rrf_score, h.dense_score,
+               h.effective_from, h.document_kind, h.trust_level, h.uploader_role,
+               up.full_name AS uploader_name
         FROM hybrid_category_rag_search(
             $1::halfvec,
             $2,
@@ -114,7 +118,9 @@ async def search_once(
             $7::document_kind[],
             $8,
             $9
-        )
+        ) h
+        LEFT JOIN documents d ON d.id = h.document_id
+        LEFT JOIN profiles up ON up.id = d.uploaded_by
         """,
         to_halfvec(vector),
         query,
@@ -153,6 +159,7 @@ async def search_once(
             document_kind=str(row["document_kind"]) if row["document_kind"] else None,
             trust_level=str(row["trust_level"]) if row["trust_level"] else None,
             uploader_role=str(row["uploader_role"]) if row["uploader_role"] else None,
+            uploader_name=str(row["uploader_name"]) if row.get("uploader_name") else None,
         )
         for row in rows
     ]
@@ -251,7 +258,140 @@ def _row_to_hit(row: asyncpg.Record, *, score: float = 1.0, dense_score: float =
         document_kind=str(row["document_kind"]) if row["document_kind"] else None,
         trust_level=str(row["trust_level"]) if row["trust_level"] else None,
         uploader_role=str(row["uploader_role"]) if row["uploader_role"] else None,
+        uploader_name=str(row["uploader_name"]) if row.get("uploader_name") else None,
     )
+
+
+_HONORIFIC_STOP = frozenset({
+    "dr", "prof", "professor", "mr", "mrs", "ms", "miss", "md", "engr", "eng",
+    "sir", "mam", "maam", "madam", "teacher", "staff", "admin", "system",
+    "administrator", "dept", "department", "lecturer", "assistant", "associate",
+})
+
+_UPLOADER_QUERY_INTENT_RE = re.compile(
+    r"(?:\b(?:upload|uploads|uploaded|file|files|doc|docs|document|documents|"
+    r"note|notes|slide|slides|pdf|notice|notices|circular|summary|summarry|summari[sz]e|"
+    r"overview|material|materials|routine|syllabus|lecture|assignment|lab|paper|"
+    r"by|from|kora|korse|koreche|korche|dise|diyeche|diyesen)\b|"
+    r"আপলোড|ডকুমেন্ট|ফাইল|নোট|স্লাইড|নোটিশ|সারাংশ)",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_PERSON_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b((?:dr|prof|professor|mr|mrs|ms|md|engr)\.?\s+[A-Za-z]{3,24}(?:\s+[A-Za-z]{3,24})?)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b([A-Za-z]{3,24})\s+(?:sir|mam|ma'?am|madam)\b",
+        re.IGNORECASE,
+    ),
+)
+
+_NON_PERSON_AFTER_TITLE = frozenset({
+    "upload", "uploads", "uploaded", "summary", "summarry", "summarize",
+    "document", "documents", "file", "files", "note", "notes", "notice",
+    "notices", "mam", "madam", "sir", "ar", "er", "ki", "kora", "korse",
+    "about", "from", "with", "the", "and", "for", "amake", "deo", "dao",
+})
+
+
+def _clean_extracted_person_phrase(raw: str) -> str | None:
+    words = raw.strip().split()
+    kept: list[str] = []
+    for idx, w in enumerate(words):
+        lw = w.strip(".,;:?!'\"").lower()
+        if idx > 0 and lw in _NON_PERSON_AFTER_TITLE:
+            break
+        kept.append(w.strip(",;:?!'\""))
+    # Must contain at least one non-honorific name word of >= 3 chars
+    name_words = [
+        w for w in kept
+        if w.rstrip(".").lower() not in _HONORIFIC_STOP and len(w.rstrip(".")) >= 3
+    ]
+    if not name_words:
+        return None
+    return " ".join(kept)
+
+
+def match_uploader_in_profiles(
+    query: str,
+    profiles: list[dict[str, Any]],
+) -> tuple[UUID | None, str | None, str | None]:
+    """
+    Pure matcher returning ``(matched_id, matched_full_name, unmatched_mentioned_name)``.
+
+    Only runs when the query expresses document/upload/summary intent so normal
+    policy questions never misfire.
+    """
+    q = (query or "").strip()
+    if not q or not _UPLOADER_QUERY_INTENT_RE.search(q):
+        return None, None, None
+
+    q_tokens = {
+        t.lower()
+        for t in re.findall(r"[A-Za-z\u0980-\u09FF]{3,}", q)
+        if t.lower() not in _HONORIFIC_STOP and t.lower() not in _NON_PERSON_AFTER_TITLE
+    }
+
+    scored: list[tuple[int, UUID, str]] = []
+    if q_tokens:
+        for prof in profiles:
+            full_name = str(prof.get("full_name") or "").strip()
+            if not full_name:
+                continue
+            name_tokens = [
+                t.lower()
+                for t in re.findall(r"[A-Za-z\u0980-\u09FF]{3,}", full_name)
+                if t.lower() not in _HONORIFIC_STOP
+            ]
+            if not name_tokens:
+                continue
+            hits = sum(1 for nt in name_tokens if nt in q_tokens)
+            if hits > 0:
+                scored.append((hits, prof["id"], full_name))
+
+    if scored:
+        scored.sort(key=lambda item: item[0], reverse=True)
+        best_hits, best_id, best_name = scored[0]
+        second_hits = scored[1][0] if len(scored) > 1 else 0
+        if best_hits > second_hits:
+            return best_id, best_name, None
+
+    # No active profile matched — check if the user explicitly named someone (e.g. "Mr. Rahim")
+    for pat in _EXPLICIT_PERSON_PATTERNS:
+        m = pat.search(q)
+        if not m:
+            continue
+        cleaned = _clean_extracted_person_phrase(m.group(1))
+        if cleaned:
+            return None, None, cleaned
+
+    return None, None, None
+
+
+async def resolve_mentioned_uploader(
+    query: str,
+    *,
+    pool: asyncpg.Pool | None = None,
+) -> tuple[UUID | None, str | None, str | None]:
+    """
+    Fast (<2ms) lookup of an uploader mentioned by name in an unscoped query
+    (e.g. 'Dr. Farhana upload summary' or 'Mr. Rahim upload summarry').
+    """
+    q = (query or "").strip()
+    if not q or not _UPLOADER_QUERY_INTENT_RE.search(q):
+        return None, None, None
+    pool = pool or get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT id, full_name, role
+        FROM profiles
+        WHERE status = 'ACTIVE'
+          AND role IN ('ADMIN', 'TEACHER', 'STAFF')
+        """
+    )
+    return match_uploader_in_profiles(q, [dict(r) for r in rows])
 
 
 async def fetch_recent_hits(
@@ -276,9 +416,11 @@ async def fetch_recent_hits(
         recent_docs AS (
             SELECT d.id, d.title_en, d.title_bn, d.file_url, d.file_type,
                    d.effective_from, d.document_kind, d.trust_level, d.uploader_role,
+                   up.full_name AS uploader_name,
                    d.created_at
             FROM documents d
             JOIN categories cat ON cat.id = d.category_id AND cat.is_active
+            LEFT JOIN profiles up ON up.id = d.uploaded_by
             WHERE d.status = 'ACTIVE'
               AND d.review_status = 'APPROVED'
               AND (d.expires_at IS NULL OR d.expires_at >= CURRENT_DATE)
@@ -305,6 +447,7 @@ async def fetch_recent_hits(
                rd.document_kind,
                rd.trust_level,
                rd.uploader_role,
+               rd.uploader_name,
                rd.created_at
         FROM recent_docs rd
         JOIN document_chunks dc ON dc.document_id = rd.id
@@ -348,9 +491,11 @@ async def fetch_document_chunks(
                d.effective_from,
                d.document_kind,
                d.trust_level,
-               d.uploader_role
+               d.uploader_role,
+               up.full_name AS uploader_name
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
+        LEFT JOIN profiles up ON up.id = d.uploaded_by
         WHERE d.id = $1 AND d.status = 'ACTIVE' AND d.review_status = 'APPROVED'
         ORDER BY dc.chunk_index ASC
         LIMIT $2
@@ -384,9 +529,11 @@ async def fetch_hits_by_chunk_ids(
                d.effective_from,
                d.document_kind,
                d.trust_level,
-               d.uploader_role
+               d.uploader_role,
+               up.full_name AS uploader_name
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
+        LEFT JOIN profiles up ON up.id = d.uploaded_by
         WHERE dc.id = ANY($1::uuid[])
           AND d.status = 'ACTIVE'
         """,
@@ -446,6 +593,7 @@ async def fetch_hits_by_doc_pages(
                    d.document_kind,
                    d.trust_level,
                    d.uploader_role,
+                   up.full_name AS uploader_name,
                    dc.chunk_index,
                    ROW_NUMBER() OVER (
                        PARTITION BY w.ord ORDER BY dc.chunk_index ASC
@@ -454,6 +602,7 @@ async def fetch_hits_by_doc_pages(
             JOIN document_chunks dc
               ON dc.document_id = w.doc_id AND dc.page_number = w.page_num
             JOIN documents d ON d.id = dc.document_id
+            LEFT JOIN profiles up ON up.id = d.uploaded_by
             WHERE d.status = 'ACTIVE'
         )
         SELECT chunk_id,
@@ -468,7 +617,8 @@ async def fetch_hits_by_doc_pages(
                effective_from,
                document_kind,
                trust_level,
-               uploader_role
+               uploader_role,
+               uploader_name
         FROM ranked
         WHERE rn <= $3
         ORDER BY ord ASC, chunk_index ASC

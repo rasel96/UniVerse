@@ -501,7 +501,7 @@ async def fetch_document_chunks(
         LIMIT $2
         """,
         document_id,
-        max(1, min(max_chunks, 12)),
+        max(1, min(max_chunks, 20)),
     )
     return [_row_to_hit(r, score=0.95, dense_score=0.95) for r in rows]
 

@@ -889,7 +889,7 @@ async def retrieve_node(state: AgentState) -> AgentState:
         )
         unique_docs = list(dict.fromkeys(h.document_id for h in hits))
         if len(unique_docs) == 1:
-            full_doc = await fetch_document_chunks(unique_docs[0], max_chunks=8)
+            full_doc = await fetch_document_chunks(unique_docs[0], max_chunks=14)
             if full_doc:
                 hits = full_doc
         grouped, citations = group_hits_by_page(hits)
@@ -923,7 +923,7 @@ async def retrieve_node(state: AgentState) -> AgentState:
         if route_mode == "uploader_overview" and hits:
             doc_ids = list(dict.fromkeys(h.document_id for h in hits))
             if len(doc_ids) <= 3:
-                per_doc = 6 if len(doc_ids) == 1 else 3
+                per_doc = 12 if len(doc_ids) == 1 else 4
                 expanded_hits: list[Hit] = []
                 for did in doc_ids:
                     doc_chunks = await fetch_document_chunks(did, max_chunks=per_doc)

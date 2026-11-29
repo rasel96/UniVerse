@@ -693,7 +693,7 @@ function ChatContent() {
         </AnimatePresence>
 
         {/* Center Chat Stream */}
-        <section className="flex min-w-0 flex-1 flex-col">
+        <section className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
           <div
             ref={scrollContainerRef}
             onScroll={() => {
@@ -702,9 +702,9 @@ function ChatContent() {
               isNearBottomRef.current =
                 el.scrollHeight - el.scrollTop - el.clientHeight < 120;
             }}
-            className="min-h-0 flex-1 overflow-y-auto px-4 pt-7 pb-10 sm:px-6"
+            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-6 pb-10 sm:px-6 sm:pt-7"
           >
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+            <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-5">
               {loadingSession ? (
                 <div className="space-y-3 py-12 animate-pulse">
                   <div className="ml-auto h-10 w-64 rounded-2xl bg-[var(--wash)]" />
@@ -1484,7 +1484,7 @@ function MessageBubble({
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="flex justify-end"
       >
-        <div className="bubble-user max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+        <div className="bubble-user max-w-[85%] break-words rounded-2xl rounded-br-md px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
           {message.content}
         </div>
       </motion.div>
@@ -1519,7 +1519,7 @@ function MessageBubble({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-      className={`card-sheet rounded-2xl px-5 py-4 transition-colors ${
+      className={`card-sheet w-full min-w-0 max-w-full overflow-hidden rounded-2xl px-4 py-4 transition-colors sm:px-5 ${
         message.streaming ? "border-[var(--accent)]/60" : ""
       }`}
     >
@@ -1570,12 +1570,12 @@ function MessageBubble({
       ) : null}
 
       {showSources ? (
-        <div className="mt-4 border-t border-[var(--border)] pt-3">
+        <div className="mt-4 min-w-0 border-t border-[var(--border)] pt-3">
           <p className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[var(--muted)] uppercase">
             Verified Sources ·{" "}
             <span className="text-[var(--gold)]">{message.citations.length}</span>
           </p>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {message.citations.map((citation) => {
               const isSelected =
                 Boolean(activeCitationChunkId) &&
@@ -1583,11 +1583,12 @@ function MessageBubble({
               return (
                 <li
                   key={`${citation.document_id}-${citation.index}-${citation.chunk_id}`}
+                  className="min-w-0"
                 >
                   <button
                     type="button"
                     onClick={() => onSelectCitation(citation)}
-                    className={`flex w-full items-start gap-2.5 rounded-xl border bg-[var(--panel)] p-2.5 text-left transition ${
+                    className={`flex w-full min-w-0 items-start gap-2.5 overflow-hidden rounded-xl border bg-[var(--panel)] p-2.5 text-left transition ${
                       isSelected
                         ? "border-[var(--accent)] bg-[var(--surface-elevated)]"
                         : "border-[var(--border)] hover:border-[var(--accent)]/70 hover:bg-[var(--surface-elevated)]"
@@ -1596,9 +1597,9 @@ function MessageBubble({
                     <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-[var(--border)] bg-[var(--popover)] font-mono text-[10px] font-semibold text-[var(--rose)]">
                       {citation.index}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-xs font-semibold text-[var(--foreground)]">
+                    <span className="block min-w-0 flex-1 overflow-hidden">
+                      <span className="flex min-w-0 items-center justify-between gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--foreground)]">
                           {citation.title_en}
                         </span>
                         <ExternalLink className="size-3 shrink-0 text-[var(--muted)]" />
@@ -1623,7 +1624,7 @@ function MessageBubble({
                           <span>· {formatDocumentKind(citation.document_kind)}</span>
                         ) : null}
                       </span>
-                      <span className="mt-1 line-clamp-2 block text-[11px] leading-snug text-[var(--muted)]">
+                      <span className="mt-1 line-clamp-2 block break-words text-[11px] leading-snug text-[var(--muted)]">
                         {citation.snippet}
                       </span>
                     </span>

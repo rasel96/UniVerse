@@ -296,7 +296,7 @@ async def stream(
     model: str | None = None,
     tier: str = "smart",
     temperature: float = 0.15,
-    max_tokens: int = 1200,
+    max_tokens: int = 4096,
     timeout: float = 120.0,
     client: httpx.AsyncClient | None = None,
 ) -> AsyncIterator[tuple[str, str, str]]:

@@ -243,7 +243,7 @@ export function MarkdownRich({
     );
   }
 
-  return <div className="space-y-1.5 text-sm leading-[1.68]">{nodes}</div>;
+  return <div className="min-w-0 max-w-full space-y-1.5 break-words text-sm leading-[1.68]">{nodes}</div>;
 }
 
 const INLINE_TOKEN_RE =
